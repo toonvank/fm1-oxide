@@ -10,6 +10,12 @@ crush and a push) and ROOM (a long reverb).
 OXIDE is standalone firmware for the M-VAVE FM-1, built on the platform of
 [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 
+[![OXIDE running in the FM-1 emulator: the tape wears, freezes, plays backwards and starts again](docs/media/oxide-demo.gif)](docs/media/oxide-demo.mp4)
+
+*Click for the full film with sound (80 s). Recorded in the [fm1-emu](https://github.com/joakimeriksson/fm1-emu) emulator with the v1.1 firmware, not on a real unit.*
+
+![OXIDE on the FM-1, emulated: a frozen (blue) tape and a chord under the fingers](docs/media/hero.png)
+
 ## Playing OXIDE
 
 Let AUTO record a phrase. When the loop has worn down to a sound you want to keep, press **LFO**.
@@ -86,6 +92,21 @@ Try the two included Steinway dynamics with separate output names.
 
     HQ=1 tools/new_piano.sh samples/iowa_pp soft
     HQ=1 tools/new_piano.sh samples/iowa_mf medium
+
+## The life of a tape
+
+![Six screens of one tape: recording, wearing, frozen, worn out, a new tape](docs/media/tape-life.png)
+
+LIFE is turned down to 1 minute here, so a tape wears out while you watch. It goes up to 60. In the maps below, black is
+oxide that is gone for good.
+
+![The disintegration map: one row per pass of the loop, one column per place on the tape](docs/media/disintegration-map.png)
+
+![Three tapes side by side: WEAR 20, 50 and 100](docs/media/disintegration-compare.png)
+
+![Spectrogram of five minutes of one tape: the highs fade away](docs/media/spectrogram.png)
+
+All the pictures, and how to make them again: [docs/media](docs/media/README.md).
 
 ## Build
 

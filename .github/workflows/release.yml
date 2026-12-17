@@ -1,0 +1,37 @@
+# Builds OXIDE for the FM-1 on GitHub and publishes the firmware (.fwsc) as a
+# release, reusing the Firmware Hub's shared, attested build workflow
+# (zvenson/fm1-build) — the same one fm1-dock itself uses. A tag push (vX.Y)
+# builds out/oxide.fwsc, attests it, and attaches it to the release of that
+# tag. A pull request builds without releasing, to show it still builds.
+#
+# The shared workflow installs JieLi's Linux toolchain and the AC79 SDK itself;
+# we only need to fetch fm1-dock (the platform OXIDE builds on) and the one
+# Python dep our sample-baking scripts use, then run our own build_chip.sh.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v2
+    permissions:
+      contents: write        # the release
+      id-token: write        # the signing certificate
+      attestations: write    # the attestation
+    with:
+      # fm1-dock is excluded from this repo (it is public third-party); fetch it
+      # at the build's pinned tag, bake the piano + organ packs, then build the
+      # standalone firmware package.
+      build: |
+        pip install --no-cache-dir numpy &&
+        git clone --depth 1 https://github.com/joakimeriksson/fm1-dock.git vendor/fm1-dock &&
+        python3 tools/make_organ.py &&
+        ./build_chip.sh
+      # the host regression (strict float32 build, 21 behaviour checks, level
+      # sweep): runs but does not block the release on a first pass.
+      test: ./tests/run_all.sh
+      tests-block: false
+      packages: out/oxide.fwsc

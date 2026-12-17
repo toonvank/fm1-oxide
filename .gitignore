@@ -1,0 +1,16 @@
+# build output (firmware, demos, renders, screen captures, scratch)
+out/
+
+# third-party platform + emulator (public repos, cloned fresh by the build / CI)
+vendor/
+
+# python
+__pycache__/
+*.pyc
+
+# editor / OS
+.DS_Store
+*.swp
+
+# helper for one particular computer (a local disk): not part of the project
+tools/find_pianos.sh

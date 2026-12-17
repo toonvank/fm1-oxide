@@ -8,6 +8,10 @@ vendor/
 __pycache__/
 *.pyc
 
+# Ableton Core Library-derived piano samples (Ableton EULA does not allow
+# redistribution of factory content; render your own per README "real samples")
+samples/ableton_p/
+
 # editor / OS
 .DS_Store
 *.swp

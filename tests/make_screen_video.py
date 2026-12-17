@@ -64,6 +64,9 @@ for ln in open(log):
         x, y, w, h, c = map(int, a.split()); cd.rectangle([x, y, x + w - 1, y + h - 1], fill=rgb(c))
     elif op == "CL":
         x0, y0, x1, y1, c = map(int, a.split()); cd.line([(x0, y0), (x1, y1)], fill=rgb(c), width=1)
+    elif op == "CT":
+        x, y, big, fg, s = a.split(" ", 4)
+        draw_glyphs(cd, int(x), int(y), s, int(big), rgb(int(fg)))
     elif op == "BL":
         x, y = map(int, a.split()); lcd.paste(cv, (x, y))
     elif op == "EVT":

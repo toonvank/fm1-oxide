@@ -159,9 +159,17 @@ def main():
         for m, r in picks:
             print(f"  {name(r):4s} <- {found[m][1]}")
         return 0
+    if not picks:
+        raise SystemExit("no notes close enough to the piano roots")
     a.out.mkdir(parents=True, exist_ok=True)
-    for old in a.out.glob("*.wav"):
-        old.unlink()
+    # Do not silently erase the input or leave stale zones in a new bank.
+    out = a.out.resolve()
+    if any((src.is_dir() and out.is_relative_to(src.resolve())) or
+           (src.is_file() and src.parent.resolve() == out) for src in a.src):
+        raise SystemExit("use a separate output directory outside the source recordings")
+    targets = {f"{m:03d}.wav" for m, _ in picks}
+    if any(f.name not in targets or f.is_symlink() for f in out.glob("*.wav")):
+        raise SystemExit("output contains other recordings, use a separate directory")
     for m, r in picks:
         cents, p, x = found[m]
         x = x[: int(6.0 * FS)]

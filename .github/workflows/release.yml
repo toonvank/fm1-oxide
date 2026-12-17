@@ -22,16 +22,14 @@ jobs:
       id-token: write        # the signing certificate
       attestations: write    # the attestation
     with:
-      # fm1-dock is excluded from this repo (it is public third-party); fetch it
-      # at the build's pinned tag, bake the piano + organ packs, then build the
-      # standalone firmware package.
+      # Use the tested dock revision and only the bundled Iowa recordings.
       build: |
-        pip install --no-cache-dir numpy &&
-        git clone --depth 1 https://github.com/joakimeriksson/fm1-dock.git vendor/fm1-dock &&
-        python3 tools/make_organ.py &&
+        python3 -m pip install --no-cache-dir numpy &&
+        git init -q vendor/fm1-dock &&
+        git -C vendor/fm1-dock fetch --depth 1 https://github.com/joakimeriksson/fm1-dock.git a974eb90c70e61f4ef827a57219da0c4282c984d &&
+        git -C vendor/fm1-dock checkout --detach FETCH_HEAD &&
+        python3 tools/make_hq_piano.py samples/iowa_pp -o out/piano.bin &&
         ./build_chip.sh
-      # the host regression (strict float32 build, 21 behaviour checks, level
-      # sweep): runs but does not block the release on a first pass.
       test: ./tests/run_all.sh
-      tests-block: false
+      tests-block: true
       packages: out/oxide.fwsc

@@ -10,31 +10,58 @@ crush and a push) and ROOM (a long reverb).
 OXIDE is standalone firmware for the M-VAVE FM-1, built on the platform of
 [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 
+## Playing OXIDE
+
+Let AUTO record a phrase. When the loop has worn down to a sound you want to keep, press **LFO**.
+The tape turns blue and keeps playing. Play over it freely, or press **REC** to overdub.
+Press **LFO** again to resume the decay and restore the previous REC setting.
+
+Press **SCL** once and play a single key. The other notes of the triad light up alongside it.
+AUTO pulses the keys as it plays. Each playback head lights the notes again as it reaches their
+recorded attacks, even in reverse. Quiet gaps stay dark. Pitches outside F3–G5 appear in a
+nearby octave. Tap **GLO** to turn off the extra lights. The dock still lights the keys you press.
+
+For a long wash behind a clear piano, try **ROOM** around 40. Hold **GLO** and turn **ROOM**
+to set **TAIL** to 22 seconds. Turn TAIL back down to zero to let ROOM choose the decay again.
+
 ## Controls
 
-| | |
+| Control | Action |
 |---|---|
-| KNOB1 LIFE | minutes the tape lives (1..60) |
-| KNOB2 WEAR | how hard it wears |
-| KNOB3 DIRT | crush and push |
-| KNOB4 ROOM | the reverb: mix and length together |
-| SELECT | loop length 3.0..8.0 s (from the next tape) |
-| ALGORITHM | scale (AUTO + 7 modes) |
-| PRESETS | PIANO / PIANO+PAD / PAD / ORGAN |
-| REC | what you play goes onto the tape: on / off (the REC lamp lights when it is going on) |
-| PLAY | tape start / stop (the wear pauses while it is stopped) |
-| SEQ | new tape (starts at the loop point; in MANUAL it is an empty tape) |
-| ARP | AUTO (the piano composes) / MANUAL (only what you play) |
-| LFO | freeze the wear |
-| ENV | sustain pedal (a MIDI pedal, CC 64, works too) |
-| SAVE | keep the settings |
+| KNOB1 LIFE | Set tape lifetime from 1 to 60 minutes |
+| KNOB2 WEAR | Set the amount of damage per pass |
+| KNOB3 DIRT | Add drive and sample rate reduction |
+| KNOB4 ROOM | Set reverb mix and automatic decay. Zero is dry |
+| GLO + ROOM | Set a separate nominal decay of 1–40 seconds, or zero for AUTO |
+| GLO + SELECT | Blend the centered loop with the split stereo repeats. ECHO OFF plays once per pass, 100 gives the original two heads |
+| SELECT | Set the next loop length from 3 to 8 seconds in half-second steps |
+| ALGORITHM | Choose AUTO or one of seven scales |
+| GLO + ALGORITHM | Choose the tonic from C through B, or AUTO to follow the tape |
+| PRESETS | Select PIANO, PIANO+PAD, PAD or ORGAN |
+| SCL | Cycle through single notes, triads, sevenths and open triads |
+| GLO | Toggle the generated note and tape lights |
+| REC | Toggle recording of live notes. The lamp brightens when you play |
+| PLAY | Stop or restart the tape. Live keys still work |
+| SEQ | Start a new tape at the next wrap. In MANUAL the new tape starts blank |
+| ARP | Switch between AUTO and MANUAL |
+| LFO | Freeze or thaw the tape. During the first pass, freezing takes effect at the wrap |
+| EDIT | Lock the AUTO phrase for future tapes, or unlock it |
+| FX | Reverse both playback heads. Recording continues forward |
+| ENV | Toggle sustain. MIDI CC 64 also works |
+| SAVE | Save settings including echo, lights, voicing, tonic and decay |
 
-The screen shows two reels turning with the tape, the tape band at the head with its holes going past, a strip of
-the whole tape (white = playhead, blue = the two playback heads), and a word for every press and turn.
+Chords work on the panel and over MIDI. Out-of-scale triggers move down to the nearest scale note.
+With AUTO key and scale, chords follow the current phrase. A fresh MANUAL tape defaults to C major.
+The open voicing lifts the middle note of a triad by an octave. Scale and tonic changes affect new
+chords immediately and the composer on the next tape.
+
+The strip shows the white recording head and the active playback heads. Only AUTO replaces an expired
+tape automatically. **SEQ** explicitly replaces even a frozen tape. **SAVE** keeps the controls across
+restarts. The recording itself lives in RAM.
 
 ## Sounds
 
-- **PIANO**: a physical model of a piano. A piano made from real recordings can be built in its place (below).
+- **PIANO** uses the soft Iowa Steinway in the v1.1 release. Local builds also support the physical model and your own recordings.
 - **PIANO+PAD** and **PAD**: a pad of two slightly detuned saws through a low-pass filter, alone or with the piano.
 - **ORGAN**: a pipe organ built from looped samples. It holds its notes, and in AUTO it plays long drones.
 
@@ -49,10 +76,16 @@ names only need to tell the notes apart. `--match` keeps only the files whose pa
 whose path contains it. The script cuts silence and rumble, builds the piano, runs the tests with it, and writes
 `out/oxide_NAME.fwsc` and a demo, `out/demo_NAME_auto.mp3`. `out/oxide.fwsc` and `out/piano.bin` are left alone.
 
-Two sets of recordings of a Steinway are included, soft and mezzo-forte:
+For more detail in the attack, use `HQ=1` with clean recordings at least 2.5 seconds long.
+This builds a 22.05 kHz piano with a crossfaded, decaying sustain loop. With nine notes the
+bank holds about 1.77 seconds of each recording before it loops. The live piano goes directly
+to the effects as well as the 11.025 kHz tape. The original 11.025 kHz one-shot format is
+available by omitting `HQ=1`.
 
-    tools/new_piano.sh samples/iowa_pp iowa_pp
-    tools/new_piano.sh samples/iowa_mf iowa_mf
+Try the two included Steinway dynamics with separate output names.
+
+    HQ=1 tools/new_piano.sh samples/iowa_pp soft
+    HQ=1 tools/new_piano.sh samples/iowa_mf medium
 
 ## Build
 
@@ -62,6 +95,7 @@ You need:
 - fm1-dock, cloned into `vendor/fm1-dock`:
 
       git clone https://github.com/joakimeriksson/fm1-dock.git vendor/fm1-dock
+      git -C vendor/fm1-dock checkout a974eb90c70e61f4ef827a57219da0c4282c984d
 
 - JieLi's compiler for the FM-1's chip:
 
@@ -70,12 +104,13 @@ You need:
 - Three files of JieLi's AC79 SDK in `~/fw-AC79_AIoT_SDK` (another folder: set `AC79_SDK`): `cpu/wl82/tools/uboot.boot`,
   `cpu/wl82/tools/cfg_tool.bin` and `cpu/wl82/tools/cfg/eq_cfg_hw.bin`.
 
-Then:
+To build the release piano without overwriting an existing bank, run
 
-    ./build_chip.sh
+    python3 tools/make_hq_piano.py samples/iowa_pp -o out/piano_iowa_hq.bin
+    PIANO=out/piano_iowa_hq.bin ./build_chip.sh
 
-writes the firmware, `out/oxide.fwsc`. It uses the piano in `out/piano.bin`, and builds the physical model first if
-there is none. A different piano or file name:
+The firmware lands in `out/oxide.fwsc`. Running `./build_chip.sh` alone uses `out/piano.bin` and
+builds the physical model if the file is absent. To choose another piano or output name, use
 
     PIANO=out/piano_NAME.bin OUT=out/oxide_NAME.fwsc ./build_chip.sh
 
@@ -89,9 +124,14 @@ official firmware is restored with M-VAVE's FM1 Workbench.
 
 ## Tests
 
-`tests/run_all.sh` builds the sound engine for a computer, in strict 32-bit floats, and runs the behaviour checks
-(pitch, REC on and off, tape stop and go, the pedal, AUTO and MANUAL, a new tape, the organ, no clipping) and a
-level sweep.
+Run `./tests/run_all.sh` with GCC, Python 3, NumPy and the dock headers available. It checks the
+transport, frozen samples, chords, key lights, settings, banks and stereo audio, then sweeps levels
+across the scales. Set `PIANO=out/piano_soft.bin` to test another bank.
+
+With Pillow installed and `fm1-live` built in `vendor/fm1-emu/target/release`, run
+`python3 tests/emu_smoke.py out/oxide.fwsc` for a strict boot and playback check.
+Use `--piano-only` for builds made with `ORGAN=none`. The final panel image, capture and statistics
+go into `out/emu/` under the firmware name.
 
 - `tests/render.c` renders a WAV with a scripted player.
 - `tests/visualize.py` draws how a tape wears for any settings:

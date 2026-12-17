@@ -40,15 +40,18 @@ int main(int argc, char **argv)
     uint32_t frames = 0, total, next_snap = 0;
     double secs = argc > 2 ? atof(argv[2]) : 60.0;
     int life = argc > 3 ? atoi(argv[3]) : 1;
-    FILE *pf = fopen("out/piano.bin", "rb");
+    FILE *pf = fopen(getenv("PIANO") ? getenv("PIANO") : "out/piano.bin", "rb");
     FILE *of = fopen("out/organ.bin", "rb");
-    int k;
+    size_t k = 0;
     static const step_t script[] = {
         {1.5, 1, 60, 100, "you play C"}, {2.4, 2, 60, 0, 0}, {2.6, 1, 64, 90, "you play E"}, {3.4, 2, 64, 0, 0}, {3.6, 1, 67, 110, "you play G"}, {4.6, 2, 67, 0, 0},
         {8.0, 0, HB_EV_BTN_DOWN | HB_BTN_REC, 0, "REC pressed: your playing is no longer recorded"}, {10.0, 0, HB_EV_BTN_DOWN | HB_BTN_REC, 0, "REC pressed again: recording on"},
         {13.0, 0, HB_EV_ENC | HB_ENC_KNOB2, 6, "KNOB2: more WEAR"}, {14.5, 0, HB_EV_ENC | HB_ENC_KNOB3, 4, "KNOB3: more DIRT"},
         {18.0, 0, HB_EV_BTN_DOWN | HB_BTN_PLAY, 0, "PLAY: the tape stops"}, {21.0, 0, HB_EV_BTN_DOWN | HB_BTN_PLAY, 0, "PLAY: the tape runs again"},
         {25.0, 0, HB_EV_BTN_DOWN | HB_BTN_ENV, 0, "ENV: sustain pedal down"}, {26.0, 1, 55, 100, "you play G (the pedal holds it)"}, {26.4, 2, 55, 0, 0}, {30.0, 0, HB_EV_BTN_DOWN | HB_BTN_ENV, 0, "ENV: pedal up"},
+        {31.0, 0, HB_EV_BTN_DOWN | HB_BTN_LFO, 0, "LFO: freeze this stage of the loop"},
+        {32.0, 0, HB_EV_BTN_DOWN | HB_BTN_SEL, 0, "SCL: triads"},
+        {33.0, 1, 60, 110, "one key plays a triad"}, {33.8, 2, 60, 0, 0},
         {34.0, 0, HB_EV_ENC | HB_ENC_PRESETS, 3, "PRESETS: ORGAN"}, {37.0, 0, HB_EV_ENC | HB_ENC_PRESETS, -3, "PRESETS: back to the piano"},
     };
     if (pf) {
@@ -81,14 +84,12 @@ int main(int argc, char **argv)
         double t = (double)frames / 44100.0;
         memset(blk, 0, sizeof blk);
         fake_ms = (uint32_t)((uint64_t)frames * 1000u / 44100u);
-        for (k = 0; k < (int)(sizeof script / sizeof script[0]); k++) {
-            const step_t *s = &script[k];
-            if (t >= s->t && t < s->t + 256.0 / 44100.0 + 0.0001) {
-                if (s->label) fprintf(lg, "EVT %s\n", s->label);
-                if (s->kind == 0) hb_module.ui(s->a, s->b);
-                else if (s->kind == 1) hb_module.note(0, s->a, (uint32_t)s->b);
-                else hb_module.note(0, s->a, 0);
-            }
+        while (k < sizeof script / sizeof script[0] && t >= script[k].t) {
+            const step_t *s = &script[k++];
+            if (s->label) fprintf(lg, "EVT %s\n", s->label);
+            if (s->kind == 0) hb_module.ui(s->a, s->b);
+            else if (s->kind == 1) hb_module.note(0, s->a, (uint32_t)s->b);
+            else hb_module.note(0, s->a, 0);
         }
         hb_module.render(blk, 256);
         hb_module.draw(0);
@@ -97,5 +98,6 @@ int main(int argc, char **argv)
     }
     hb_module.release();
     fclose(lg);
+    free((void *)ox_test_bank); free((void *)ox_test_organ);
     return 0;
 }

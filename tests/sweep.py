@@ -7,6 +7,8 @@ def run(label, secs, skip, **kw):
     x = x[int(44100 * skip):]
     l, r = x[:, 0], x[:, 1]; mono = (l + r) / 2
     rms = np.sqrt((x ** 2).mean()) + 1e-12
+    if not np.isfinite(x).all() or np.abs(x).max() >= 0.8 or min(l.std(), r.std()) < 0.0001:
+        raise SystemExit(f"unsafe or silent stereo render: {label}")
     print("%-34s peak %.3f  rms %6.1f dB  corr %+.2f  mono loss %4.1f dB" % (
         label, np.abs(x).max(), 20 * np.log10(rms), np.corrcoef(l, r)[0, 1], -20 * np.log10(np.sqrt((mono ** 2).mean()) / rms + 1e-12)))
 if __name__ == "__main__":

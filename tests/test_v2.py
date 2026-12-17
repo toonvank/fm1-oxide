@@ -9,6 +9,8 @@ def run(secs, *args):
     subprocess.run(["./out/render", "out/t.wav", str(secs), *args], stderr=subprocess.DEVNULL, check=True)
     w = wave.open("out/t.wav")
     x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, 2).astype(float) / 32768
+    if not np.isfinite(x).all() or np.abs(x).max() >= 0.8:
+        raise AssertionError(f"invalid output on a stereo channel: {args}")
     return x.mean(axis=1)
 
 def rms_db(x, a, b):
@@ -83,7 +85,7 @@ for i in range(struct.unpack_from("<I", bk, 4)[0]):
     if root == 60: loop_s, loop_len = ls / 11025.0, (le - ls) / 11025.0
 seg = org[int(3.0 * FS):int(7.0 * FS)]; st = np.abs(np.diff(seg)); worst = 0.0
 for k in range(1, 6):                                  # the instants the voice wraps from the loop's end to its start
-    t = 2.0 + loop_s + k * loop_len
+    t = np.ceil(2.0 * FS / 256) * 256 / FS + loop_s + k * loop_len
     if 3.1 < t < 6.9:
         i = int((t - 3.0) * FS); worst = max(worst, st[i - 40:i + 40].max() / np.delete(st, range(i - 40, i + 40)).max())
 check("organ loop wraps without a click", worst < 1.15, f"the step at a wrap is {worst:.2f}x the steepest step elsewhere in the note")
@@ -91,4 +93,15 @@ auto_org = run(30, "grit=0", "space=0", "wear=0", "seed=4", "auto=1", "voice=3")
 check("organ AUTO: long drones play by themselves", rms_db(auto_org, 1, 14) > -45, f"{rms_db(auto_org, 1, 14):.1f} dB")
 x = run(60, "grit=100", "space=100", "wear=100", "seed=9", "voice=3")
 check("organ: no clipping at dirt 100 room 100", np.abs(x).max() < 0.8 and np.isfinite(x).all(), f"peak {np.abs(x).max():.3f}")
+# Motor stopped to isolate the reverb from hiss and tape echoes.
+note = ["auto=0", "at=0:stop", "at=0:rec0", "at=3:note:60:0.25:100"]
+dry, room, short, long = [rms_db(run(8, *note, setting), 7, 7.5)
+                          for setting in ("space=0", "tail=0", "tail=2", "tail=25")]
+check("ROOM has a mono tail four seconds after a strike", dry < -90 and room > -65,
+      f"dry {dry:.1f}, default {room:.1f} dB")
+check("GLO + ROOM changes decay at fixed mix", long > short + 20,
+      f"2 s {short:.1f}, 25 s {long:.1f} dB")
+single = run(16, *quiet, "echo=0", "at=0.5:note:60:0.08:100", "at=1:freeze1")
+check("ECHO OFF has one return per pass with no early repeats",
+      rms_db(single, 1.5, 7.4) < -65 and rms_db(single, 7.5, 7.6) > -40 and rms_db(single, 14.5, 14.6) > -40)
 sys.exit(1 if fails else 0)

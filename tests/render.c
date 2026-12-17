@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host harness: runs oxide_dsp.h exactly as the module does (256-frame blocks), with scripted player actions, and
  * writes a WAV (and optionally a snapshot of the tape after every pass for the disintegration map).
- *   render OUT.wav SECONDS [life=10 wear=50 grit=25 space=45 scale=0 loop=70 seed=1 voice=0 auto=1
- *                           piano=out/piano.bin snap=FILE.tape
- *                           at=T:note:KEY:DUR[:VEL]  at=T:stop|go|rec0|rec1|pedal0|pedal1|new|auto0|auto1|freeze0|freeze1] */
+ *   render OUT.wav SECONDS [life=10 wear=50 grit=12 space=58 tail=0 echo=100 scale=0 loop=70 seed=1 voice=0 auto=1
+ *                           piano=out/piano.bin chord=0 tonic=0 snap=FILE.tape
+ *                           at=T:note:KEY:DUR[:VEL]  at=T:stop|go|rec0|rec1|pedal0|pedal1|new|auto0|auto1|freeze0|freeze1|reverse0|reverse1|lock0|lock1] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,13 +22,36 @@ static void add_act(double t, const char *cmd, double a, double b, double c)
     if (nacts < 256) { acts[nacts].t = t; strncpy(acts[nacts].cmd, cmd, 11); acts[nacts].a = a; acts[nacts].b = b; acts[nacts].c = c; acts[nacts].done = 0; nacts++; }
 }
 
+static uint8_t *load_bank(const char *path, int organ)
+{
+    FILE *f;
+    long size;
+    uint8_t *data;
+    if (!strcmp(path, "none")) return NULL;
+    f = fopen(path, "rb");
+    if (!f) { perror(path); exit(1); }
+    if (fseek(f, 0, SEEK_END) || (size = ftell(f)) < 8 || size > 0x90000 || fseek(f, 0, SEEK_SET)) {
+        fprintf(stderr, "bad size: %s\n", path);
+        exit(1);
+    }
+    data = malloc((size_t)size);
+    if (!data || fread(data, 1, (size_t)size, f) != (size_t)size ||
+        !ox_set_bank(&OX, data, (uint32_t)size) || (organ ? !OX.nzo : !OX.nz)) {
+        fprintf(stderr, "invalid bank: %s\n", path);
+        exit(1);
+    }
+    fclose(f);
+    return data;
+}
+
 int main(int argc, char **argv)
 {
     uint32_t seed = 1, total, frames = 0, a, last_pass = 0;
     int32_t blk[512];
-    const char *piano = "out/piano.bin", *organ = "out/organ.bin", *snap = 0;
-    uint8_t *bank = 0;
-    long banklen = 0;
+    const char *piano = getenv("PIANO"), *organ = "out/organ.bin", *snap = 0;
+    uint8_t *bank, *pipes;
+    double seconds;
+    if (!piano || !*piano) piano = "out/piano.bin";
     FILE *f, *sf = 0;
     if (argc < 3) { fprintf(stderr, "usage: render out.wav seconds [k=v ...]\n"); return 2; }
     for (a = 3; (int)a < argc; a++) {
@@ -37,17 +60,9 @@ int main(int argc, char **argv)
         if (!strncmp(argv[a], "organ=", 6)) organ = argv[a] + 6;
         if (!strncmp(argv[a], "snap=", 5)) snap = argv[a] + 5;
     }
-    if (strcmp(piano, "none")) {
-        FILE *pf = fopen(piano, "rb");
-        if (pf) { fseek(pf, 0, SEEK_END); banklen = ftell(pf); fseek(pf, 0, SEEK_SET); bank = malloc((size_t)banklen); if (fread(bank, 1, (size_t)banklen, pf) != (size_t)banklen) return 1; fclose(pf); }
-    }
-    memset(&OX, 0, sizeof OX);
     ox_init(&OX, seed);
-    ox_set_bank(&OX, bank, (uint32_t)banklen);
-    if (strcmp(organ, "none")) {
-        FILE *of = fopen(organ, "rb");
-        if (of) { long n; uint8_t *ob; fseek(of, 0, SEEK_END); n = ftell(of); fseek(of, 0, SEEK_SET); ob = malloc((size_t)n); if (fread(ob, 1, (size_t)n, of) == (size_t)n) ox_set_bank(&OX, ob, (uint32_t)n); fclose(of); }
-    }
+    bank = load_bank(piano, 0);
+    pipes = load_bank(organ, 1);
     for (a = 3; (int)a < argc; a++) {
         const char *s = argv[a];
         double t, p1 = 0, p2 = 0, p3 = 100;
@@ -56,22 +71,37 @@ int main(int argc, char **argv)
         else if (!strncmp(s, "wear=", 5)) OX.wear = atoi(s + 5);
         else if (!strncmp(s, "grit=", 5)) OX.grit = atoi(s + 5);
         else if (!strncmp(s, "space=", 6)) OX.space = atoi(s + 6);
+        else if (!strncmp(s, "echo=", 5)) OX.echo = atoi(s + 5);
+        else if (!strncmp(s, "tail=", 5)) OX.tail = atoi(s + 5);
         else if (!strncmp(s, "scale=", 6)) OX.scale = atoi(s + 6);
         else if (!strncmp(s, "loop=", 5)) OX.loop10 = atoi(s + 5);
         else if (!strncmp(s, "voice=", 6)) OX.voice = atoi(s + 6);
         else if (!strncmp(s, "auto=", 5)) OX.autoplay = (uint32_t)atoi(s + 5);
+        else if (!strncmp(s, "chord=", 6)) OX.chord = (uint32_t)atoi(s + 6);
+        else if (!strncmp(s, "tonic=", 6)) OX.tonic = (uint32_t)atoi(s + 6);
         else if (!strncmp(s, "at=", 3)) {
             int n = sscanf(s + 3, "%lf:%15[a-z0-9]:%lf:%lf:%lf", &t, cmd, &p1, &p2, &p3);
             if (n >= 2) {
-                if (!strcmp(cmd, "note") && n >= 4) { add_act(t, "on", p1, p3, 0); add_act(t + p2, "off", p1, 0, 0); }
+                if (!strcmp(cmd, "note") && n >= 4) {
+                    if (!(p1 >= 0 && p1 <= 127 && p2 > 0 && p3 > 0 && p3 <= 127)) return 2;
+                    add_act(t, "on", p1, p3, 0); add_act(t + p2, "off", p1, 0, 0); }
                 else add_act(t, cmd, p1, p2, 0);
             }
         }
     }
+    seconds = atof(argv[2]);
+    if (!(seconds > 0 && seconds < 24000) || OX.loop10 < 30 || OX.loop10 > 80 ||
+        OX.life < 1 || OX.life > 60 || OX.wear < 0 || OX.wear > 100 || OX.grit < 0 || OX.grit > 100 ||
+        OX.echo < 0 || OX.echo > 100 || OX.space < 0 || OX.space > 100 || OX.tail < 0 || OX.tail > 40 || OX.chord > OX_OPEN || OX.tonic > 12u ||
+        OX.voice < 0 || OX.voice > OX_SND_ORGAN || OX.scale < 0 || OX.scale > 7 || OX.autoplay > 1u) {
+        fprintf(stderr, "render: time or control out of range\n");
+        return 2;
+    }
     OX.N = (uint32_t)OX.loop10 * OX_FS / (10u * OX_DEC);
+    OX.echo_mix = 0.01f * (float)OX.echo;
     ox_reverb_set(&OX);
     ox_compose(&OX);
-    total = (uint32_t)(atof(argv[2]) * OX_FS);
+    total = (uint32_t)(seconds * OX_FS);
     f = fopen(argv[1], "wb");
     if (!f) { perror(argv[1]); return 1; }
     if (snap) { sf = fopen(snap, "wb"); if (sf) { fwrite("OXTP", 1, 4, sf); } }
@@ -91,15 +121,19 @@ int main(int argc, char **argv)
             else if (!strcmp(x->cmd, "off")) ox_note(&OX, (uint32_t)x->a, 0);
             else if (!strcmp(x->cmd, "stop")) OX.motor = 0;
             else if (!strcmp(x->cmd, "go")) OX.motor = 1;
-            else if (!strcmp(x->cmd, "rec0")) OX.rec_on = 0;
-            else if (!strcmp(x->cmd, "rec1")) OX.rec_on = 1;
+            else if (!strcmp(x->cmd, "rec0")) ox_record(&OX, 0);
+            else if (!strcmp(x->cmd, "rec1")) ox_record(&OX, 1);
             else if (!strcmp(x->cmd, "pedal0")) OX.pedal = 0;
             else if (!strcmp(x->cmd, "pedal1")) OX.pedal = 1;
             else if (!strcmp(x->cmd, "new")) OX.rebirth = 1;
             else if (!strcmp(x->cmd, "auto0")) OX.autoplay = 0;
             else if (!strcmp(x->cmd, "auto1")) OX.autoplay = 1;
-            else if (!strcmp(x->cmd, "freeze0")) OX.freeze = 0;
-            else if (!strcmp(x->cmd, "freeze1")) OX.freeze = 1;
+            else if (!strcmp(x->cmd, "reverse0")) OX.reverse = 0;
+            else if (!strcmp(x->cmd, "reverse1")) OX.reverse = 1;
+            else if (!strcmp(x->cmd, "freeze0")) ox_freeze(&OX, 0);
+            else if (!strcmp(x->cmd, "lock0")) OX.lock = 0;
+            else if (!strcmp(x->cmd, "freeze1")) ox_freeze(&OX, 1);
+            else if (!strcmp(x->cmd, "lock1")) OX.lock = 1;
         }
         ox_render(&OX, blk, n);
         for (i = 0; i < n * 2; i++) {
@@ -114,14 +148,14 @@ int main(int argc, char **argv)
             last_pass = OX.pass;
             hdr[0] = OX.pass; hdr[1] = OX.N; hdr[2] = frames; hdr[3] = OX.state;
             fwrite(hdr, 4, 4, sf);
-            fwrite(OX.tape, 1, OX.N, sf);
+            for (uint32_t q = 0; q < OX.N; q++) fputc(ox_enc(ox_tape_read(&OX, q)), sf);
         }
         if (frames % (OX_FS * 30u) < 256u) {
             uint32_t z = 0, loud = 0, q;
             double sum = 0;
             for (q = 0; q < OX.N; q++) {
-                float x = ox_dec[OX.tape[q]];
-                if (!(OX.tape[q] & 0x7Fu)) z++;
+                float x = ox_tape_read(&OX, q);
+                if (ox_absf(x) < 0.004f) z++;
                 if (x > 0.12f || x < -0.12f) loud++;
                 sum += (double)(x < 0 ? -x : x);
             }
@@ -130,7 +164,8 @@ int main(int argc, char **argv)
                     100.0 * z / OX.N, 100.0 * loud / OX.N, sum / OX.N);
         }
     }
-    fclose(f);
-    if (sf) fclose(sf);
+    free(bank); free(pipes);
+    if (fclose(f)) return 1;
+    if (sf && fclose(sf)) return 1;
     return 0;
 }

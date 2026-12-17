@@ -10,8 +10,8 @@
 #include "hb_module.h"
 extern const hb_module_t hb_module;
 #ifdef BENCH_OXIDE
-const uint8_t *ox_test_bank;
-uint32_t ox_test_bank_len;
+const uint8_t *ox_test_bank, *ox_test_organ;
+uint32_t ox_test_bank_len, ox_test_organ_len;
 #endif
 
 static uint32_t fake_ms;

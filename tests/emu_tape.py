@@ -32,7 +32,7 @@ def main():
     parser.add_argument("firmware", type=Path)
     firmware = parser.parse_args().firmware.resolve()
     product, image = fm1_install.load_package(firmware, force=False)
-    if product != "FM-1_977" or fm1_install.package_board(image) != "fm1":
+    if product != "FM-1_69433" or fm1_install.package_board(image) != "fm1":
         raise SystemExit("Incorrect OXIDE package identity or flash layout")
     rescue = ROOT / "out" / "emu" / (firmware.stem + "-rescue")
     env = dict(os.environ, FM1_STRICT="1", FM1_BENCH_KEYS="0:OCTDN,1100:OCTDN^",

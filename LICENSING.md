@@ -27,5 +27,8 @@ The source snapshot was [fm1-dock at a974eb9](https://github.com/joakimeriksson/
   [JieLi AC79 SDK](https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK) and includes them in
   the firmware package. Copyright (c) 2024–2026 Zhuhai Jieli Technology Co., Ltd.,
   [Apache License 2.0](LICENSES/Apache-2.0.txt).
-- The piano recordings in `samples/` are University of Iowa Musical Instrument
-  Samples, free for any use.
+- The 18 Steinway recordings in `samples/iowa_pp/` and `samples/iowa_mf/` come from
+  Lawrence Fritts' [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html).
+  The university permits downloading and using them “for any projects, without restrictions.”
+  The release piano uses the nine `pp` recordings. `tools/make_organ.py` synthesizes the
+  organ bank from harmonics and noise.

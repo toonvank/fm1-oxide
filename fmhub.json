@@ -1,1 +1,10 @@
-"verify": "hub-b733df3b"
+{
+  "verify": "hub-b733df3b",
+  "displayname": "OXIDE",
+  "what": "Two tape loops that slowly forget what you played. Play one of 14 instruments, let OXIDE compose a phrase or load a recording over USB. Freeze one loop while the other wears away, reverse it or bounce both onto one tape.",
+  "kinds": ["synth"],
+  "image": "docs/media/oxide-card.png",
+  "color": "#FFB65A",
+  "video": "https://raw.githubusercontent.com/toonvank/fm1-oxide/main/docs/media/oxide-motion.mp4",
+  "sounds": "licensed: University of Iowa Musical Instrument Samples, Steinway piano recordings by Lawrence Fritts, free for any project without restrictions. OXIDE synthesizes the organ bank and other voices in code."
+}

@@ -1,10 +1,29 @@
 # OXIDE in pictures
 
+## Motion
+
+[![The FM-1 playing two loops in OXIDE Motion](oxide-motion.gif)](oxide-motion.mp4)
+
+[Full panel with sound · 28 s](oxide-motion.mp4) · [Original vs. Motion · 28 s](oxide-motion-compare.mp4)
+
+The [fm1-emu](https://github.com/joakimeriksson/fm1-emu) capture follows a piano on A and a choir on B.
+At **0:08** the piano freezes, at **0:10** it reverses, and at **0:12** its motor coasts to a stop.
+At **0:18** a wet bounce begins. Watch the red print head travel backwards as the two tapes become one.
+
+[![Original and Motion transports running side by side](oxide-motion-compare.gif)](oxide-motion-compare.mp4)
+
+Both builds received the same timed controls. AUTO generated a different phrase in each run.
+The comparison uses Motion's stereo audio. The GIFs are silent excerpts at 25 frames per second.
+The Motion firmware used for these captures has SHA-256
+`ee9640b654b0d319e41c60d100f09e61ae53e8e4e0bf3288fe8a789cba37b0d9`.
+
+## v1.1 archive
+
 [![OXIDE demo](oxide-demo.gif)](oxide-demo.mp4)
 
 *Click for the full film with sound (80 s, mp4).*
 
-Everything here is made from the published firmware, the [v1.1 `oxide.fwsc`](https://github.com/toonvank/fm1-oxide/releases/tag/v1.1)
+The original film and stills below use the published [v1.1 `oxide.fwsc`](https://github.com/toonvank/fm1-oxide/releases/tag/v1.1)
 (sha256 `9c2cd7d5fd0b94c7e6671e408ef8df508f62129136d5948c700aeea48386e7a6`), running in the
 [fm1-emu](https://github.com/joakimeriksson/fm1-emu) emulator, and from the real sound engine in `tests/`.
 Nothing is filmed on a real unit, and the CPU figure on the screen is the emulator's, not the unit's.
@@ -35,7 +54,7 @@ The same tape with WEAR at 20, 50 and 100.
 
 Five minutes of one tape, rendered by the sound engine: the highs fade away.
 
-## Making them again
+## Recreating the archive
 
     tools/make_media.py --fwsc out/oxide.fwsc
 

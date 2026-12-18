@@ -1,12 +1,11 @@
 # Builds OXIDE for the FM-1 on GitHub and publishes the firmware (.fwsc) as a
 # release, reusing the Firmware Hub's shared, attested build workflow
-# (zvenson/fm1-build) — the same one fm1-dock itself uses. A tag push (vX.Y)
+# (zvenson/fm1-build). A tag push (vX.Y)
 # builds out/oxide.fwsc, attests it, and attaches it to the release of that
 # tag. A pull request builds without releasing, to show it still builds.
 #
 # The shared workflow installs JieLi's Linux toolchain and the AC79 SDK itself;
-# we only need to fetch fm1-dock (the platform OXIDE builds on) and the one
-# Python dep our sample-baking scripts use, then run our own build_chip.sh.
+# the drivers and packaging tools are in this repository.
 name: release
 
 on:
@@ -22,12 +21,9 @@ jobs:
       id-token: write        # the signing certificate
       attestations: write    # the attestation
     with:
-      # Use the tested dock revision and only the bundled Iowa recordings.
+      # Use only the bundled Iowa recordings.
       build: |
         python3 -m pip install --no-cache-dir numpy &&
-        git init -q vendor/fm1-dock &&
-        git -C vendor/fm1-dock fetch --depth 1 https://github.com/joakimeriksson/fm1-dock.git a974eb90c70e61f4ef827a57219da0c4282c984d &&
-        git -C vendor/fm1-dock checkout --detach FETCH_HEAD &&
         python3 tools/make_hq_piano.py samples/iowa_pp -o out/piano.bin &&
         ./build_chip.sh
       test: ./tests/run_all.sh

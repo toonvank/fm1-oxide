@@ -153,7 +153,7 @@ def main():
         if abs(best - r) <= 2 and best not in [p[0] for p in picks]:
             picks.append((best, r))
     missing = [name(r) for r in ROOTS if r not in [p[1] for p in picks]]
-    print(f"\n{len(picks)} of {len(ROOTS)} roots covered" + (f"; missing {' '.join(missing)} (the module stretches the "
+    print(f"\n{len(picks)} of {len(ROOTS)} roots covered" + (f"; missing {' '.join(missing)} (OXIDE stretches the "
           "nearest note over the gap)" if missing else ""))
     if a.dry_run:
         for m, r in picks:

@@ -3,13 +3,18 @@
 Each row is one pass of the loop (top: new tape, bottom: its end), each column a place on the tape, the colour how loud
 the tape still is there. Holes (black) are oxide that is gone for good; bright specks are clicks written onto the tape.
   visualize.py life=10 wear=50 grit=25 space=45 loop=70 [seed=3] -o out/disintegration_map.png
-  visualize.py --compare wear=20,50,100 life=10          three tapes side by side"""
+  visualize.py --compare wear=20,50,100 life=10          three tapes side by side
+  visualize.py clip=out/song.oxt life=1 --compare pattern=mist,bloom,splice,shred"""
 import argparse, struct, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import tape
+
+CHOICES = {"stock": tape.STOCKS, "pattern": tape.PATTERNS, "curve": tape.CURVES}
 F10 = ImageFont.load_default(size=11); F13 = ImageFont.load_default(size=13); F20 = ImageFont.load_default(size=20)
 TABLE = np.zeros(256, np.float32)
 for q in range(256):
@@ -17,6 +22,13 @@ for q in range(256):
         v = (1 + (q & 15) / 16) * 2.0 ** (((q >> 4) & 7) - 8); TABLE[q] = -v if q & 0x80 else v
 
 def run(seed, secs, **kw):
+    for key, names in CHOICES.items():
+        if key in kw and kw[key].lower() in names:
+            kw[key] = names.index(kw[key].lower())
+    if "clip" in kw:
+        kw["clip"] = Path(kw["clip"]).resolve()
+        kw.setdefault("piano", "none")
+        kw.setdefault("organ", "none")
     snap = ROOT / "out" / f"vis_{abs(hash(tuple(sorted(kw.items()))))}.tape"
     args = [str(ROOT / "out" / "render"), str(ROOT / "out" / "vis.wav"), str(secs), f"seed={seed}", f"snap={snap}"] + [f"{k}={v}" for k, v in kw.items()]
     subprocess.run(args, stderr=subprocess.DEVNULL, check=True, cwd=ROOT)
@@ -45,7 +57,9 @@ def heat(rows, width, rowh):
     return Image.fromarray(img), stats
 
 def label(kw):
-    return "LIFE %s min   WEAR %s   DIRT %s   ROOM %s   LOOP %.1f s" % (kw.get("life", 10), kw.get("wear", 50), kw.get("grit", 25), kw.get("space", 45), int(kw.get("loop", 70)) / 10)
+    length = tape.duration(Path(kw["clip"]).read_bytes()) if "clip" in kw else int(kw.get("loop", 70)) / 10
+    names = " / ".join(str(kw.get(k, v[0])).upper() for k, v in CHOICES.items())
+    return f"LIFE {kw.get('life', 10)} min   WEAR {kw.get('wear', 50)}   LOOP {length:.2f} s   {names}"
 
 def single(kw, seed, out):
     life = int(kw.get("life", 10))
@@ -101,7 +115,7 @@ def main():
             maps.append((v, heat(rows, 300, 4)[0]))
         H = max(m.height for _, m in maps)
         img = Image.new("RGB", (len(maps) * 330 + 20, H + 100), (14, 14, 16)); d = ImageDraw.Draw(img)
-        d.text((16, 12), "OXIDE: what WEAR does to a tape (same %s min life, same piano)" % kw.get("life", 10), fill=(255, 190, 90), font=F20)
+        d.text((16, 12), f"OXIDE: {key.upper()}   /   {kw.get('life', 10)} min life", fill=(255, 190, 90), font=F20)
         for i, (v, m) in enumerate(maps):
             x = 16 + i * 330; img.paste(m, (x, 80)); d.text((x, 56), f"{key.upper()} {v}", fill=(255, 255, 255), font=F13)
         d.text((16, 36), "top = new tape, down = each pass of the loop.  black = oxide gone, bright = still loud.", fill=(130, 130, 130), font=F10)

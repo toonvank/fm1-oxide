@@ -1,7 +1,7 @@
 # build output (firmware, demos, renders, screen captures, scratch)
 out/
 
-# third-party platform + emulator (public repos, cloned fresh by the build / CI)
+# optional emulator checkout
 vendor/
 
 # python

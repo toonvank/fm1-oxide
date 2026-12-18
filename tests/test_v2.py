@@ -93,6 +93,30 @@ auto_org = run(30, "grit=0", "space=0", "wear=0", "seed=4", "auto=1", "voice=3")
 check("organ AUTO: long drones play by themselves", rms_db(auto_org, 1, 14) > -45, f"{rms_db(auto_org, 1, 14):.1f} dB")
 x = run(60, "grit=100", "space=100", "wear=100", "seed=9", "voice=3")
 check("organ: no clipping at dirt 100 room 100", np.abs(x).max() < 0.8 and np.isfinite(x).all(), f"peak {np.abs(x).max():.3f}")
+
+# No sample banks: catch accidental piano, organ or pad routing. Compare
+# early and late levels to distinguish struck notes from held drones.
+for voice, name in enumerate(("TINES", "VIBES", "HARP", "MUSIC BOX", "STRINGS", "CHOIR", "REEDS", "GLASS"), 4):
+    args = [f"voice={voice}", "piano=none", "organ=none"]
+    x = run(8, *quiet, *args, "at=0:stop", "at=1:note:60:4:100")
+    hz = peak_hz(x, 1.1, 2.2, 220, 310)
+    early, late = rms_db(x, 1.1, 1.6), rms_db(x, 4, 5)
+    shape = early - late > 6 if voice < 8 else late > -30
+    check(f"{name}: middle C, envelope and key release",
+          abs(hz - 261.63) < 2 and max(early, late) > -35 and shape and rms_db(x, 7.5, 8) < -55,
+          f"{hz:.1f} Hz, {early:.1f} -> {late:.1f} dB")
+    x = run(12, *args, "auto=1", "loop=50", "space=0", "grit=0", "seed=4")
+    check(f"{name}: AUTO records a phrase and plays it back",
+          rms_db(x, 0, 5) > -40 and rms_db(x, 7, 10) > -45)
+
+for voice, name in enumerate(("CELLO", "BOWL", "FELT", "BROKEN"), 12):
+    x = run(8, *quiet, f"voice={voice}", "at=0:stop", "at=1:note:60:4:100")
+    hz = peak_hz(x, 1.15, 2.5, 110 if voice == 12 else 220, 160 if voice == 12 else 310)
+    target = 130.81 if voice == 12 else 261.63
+    check(f"{name}: middle C and decay after release",
+          abs(hz - target) < (7 if voice == 15 else 2) and rms_db(x, 1.2, 2.3) > -40
+          and rms_db(x, 7.5, 8) < -42, f"{hz:.1f} Hz, tail {rms_db(x, 7.5, 8):.1f} dB")
+
 # Motor stopped to isolate the reverb from hiss and tape echoes.
 note = ["auto=0", "at=0:stop", "at=0:rec0", "at=3:note:60:0.25:100"]
 dry, room, short, long = [rms_db(run(8, *note, setting), 7, 7.5)

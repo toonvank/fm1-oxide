@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Replays tests/mock_host.c's screen log (every draw call the module made) into a video of the FM-1's screen.
-The text is drawn with the firmware's own font (vendor/fm1-dock/firmware/gen/felucca_font.h: Terminus 16, the big
+"""Replays tests/mock_host.c's screen log into a video of the FM-1's screen.
+The text is drawn with the firmware's own font (firmware/gen/felucca_font.h: Terminus 16, the big
 font is the same doubled), canvases and boxes as gfx.c does them, so the picture is the 240 x 240 screen pixel for pixel;
 it is scaled 3x with hard pixel edges and a caption says what is being pressed.
   make_screen_video.py LOG.txt OUT_DIR  ->  OUT_DIR/frame_#####.png and OUT_DIR/../oxide_screen.mp4"""
@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-HDR = (ROOT / "vendor/fm1-dock/firmware/gen/felucca_font.h").read_text()
+HDR = (ROOT / "firmware/gen/felucca_font.h").read_text()
 
 def arr(name):
     m = re.search(name + r"\[\d+\]\s*=\s*\{([^}]*)\}", HDR, re.S)
@@ -84,6 +84,6 @@ for ln in open(log):
         img.save(outdir / f"frame_{n:05d}.png"); n += 1
 print(f"{n} frames in {outdir}")
 mp4 = outdir.parent / "oxide_screen.mp4"
-subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "12", "-i", str(outdir / "frame_%05d.png"),
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "25", "-i", str(outdir / "frame_%05d.png"),
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "slow", str(mp4)], check=True)
 print(mp4, mp4.stat().st_size, "bytes")

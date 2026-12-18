@@ -11,7 +11,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = ("1250:SCL,1400:SCL^,1600:SCL,1750:SCL^,2000:C4@102,2300:F3@102,2600:G4@102,"
         "3000:FX,3130:FX^,3200:EDIT,3300:EDIT^,3900:LFO,4050:LFO^,4400:C4^,4600:F3^,"
-        "4800:G4^,5200:GLO,5400:e0:-10,5650:GLO^,7400:C4@98,7800:F3@95,8000:A3@80")
+        "4800:G4^,5200:GLO,5400:e0:-10,5650:GLO^,7400:C4@98,7800:F3@95,8000:A3@80,8100:HOME")
 
 
 def main():
@@ -32,6 +32,8 @@ def main():
     marker = b"piano found" if args.piano_only else b"piano and organ found"
     if b"oxide: ready, " + marker not in memory:
         raise SystemExit("Required bank missing from boot log")
+    if b"USB A/B  REC WET  FX COPY" not in memory:
+        raise SystemExit("Holding HOME did not show OXIDE's USB instructions")
     if stats["starvedHalves"] or stats["audioFrames"] < 380000:
         raise SystemExit(f"Audio did not run cleanly: {stats}")
     audio = array("h", (folder / "audio.raw").read_bytes())

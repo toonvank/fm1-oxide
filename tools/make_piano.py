@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bakes OXIDE's piano: a few notes as 8-bit log samples at 11025 Hz, the same codec as the tape (so the piano
-is already a little worn when it arrives), packed as out/piano.bin for the module to find in flash.
+is already a little worn when it arrives), packed as out/piano.bin for OXIDE to find in flash.
 
   make_piano.py                     synthesise: a physical model (inharmonic partials, a struck-string comb, two or
                                     three detuned strings, a fast and a slow decay, a hammer thump)
@@ -120,8 +120,8 @@ def main():
             zones.append((note_of(f), read_wav(f)))
         if not zones:
             raise SystemExit("no .wav files there")
-        if len(zones) > 12:                                # OX_MAXZ: the module rejects a bigger pack and stays silent
-            raise SystemExit(f"{len(zones)} WAVs there; the module takes at most 12 notes (prep_samples.py picks 9)")
+        if len(zones) > 12:                                # OX_MAXZ: OXIDE rejects larger banks
+            raise SystemExit(f"{len(zones)} WAVs there; OXIDE takes at most 12 notes (prep_samples.py picks 9)")
     else:
         zones = [(m, piano_note(m)) for m in ROOTS]
     table = dec_table()

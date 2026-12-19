@@ -8,7 +8,7 @@
 
 *Recorded in [fm1-emu](https://github.com/joakimeriksson/fm1-emu). Listen for the choir continuing when the piano reel stops. The last lap prints both tapes and the reverb onto A.*
 
-[Build](#build) · [Install](#install) · [Dual tape](#dual-tape) · [Journey](#journey) · [Studio](#studio) · [Controls](#controls) · [Sounds](#sounds) · [Save a recording](#keep-a-tape)
+[Build](#build) · [Install](#install) · [Dual tape](#dual-tape) · [Journey](#journey) · [Studio](#studio) · [Android](#android) · [Controls](#controls) · [Sounds](#sounds) · [Save a recording](#keep-a-tape)
 
 > All things come undone.\
 > How beautiful to come undone slowly,\
@@ -20,7 +20,8 @@ Each tape holds up to 16 seconds. With every pass the sound gets softer and dark
 A click returns in the same place. A hole opens in the middle of a chord and stays there.
 
 Freeze one tape while the other wears away. Bounce them together to make room for a third part.
-Or choose one of six [Journey scenes](#journey) and let OXIDE do the playing, slowing and bouncing.
+Or let [Journey](#journey) do the playing, slowing and bouncing. In [Endless](#endless),
+an opening phrase keeps finding its way back through different instruments.
 
 ## Playing OXIDE
 
@@ -53,7 +54,19 @@ to set **TAIL** to 22 seconds. Turn TAIL back down to zero to let ROOM choose th
 the selected deck. When the other deck has audio, the strip shows A above B, with the selected
 waveform brighter. Each has its own sound, phrase, transport, recording, freeze, reverse,
 length, stock, wear, lifetime and echo. **DIRT**, **ROOM**, **TAIL**, pedal and key lights
-are shared. Hold **HOME** and turn **SELECT** for level or **PRESETS** for pan.
+are shared. Hold **HOME** and turn **SELECT** for tape playback level or **PRESETS** for pan.
+
+**To add a quiet part over a loud loop**, choose CHOIR with **PRESETS**. Hold **GLO** and
+turn **PRESETS** down to 25. Turn **REC** on and play. The choir goes onto the tape at
+quarter level. Switch back to PIANO and its own level returns. Turning either input down
+later leaves the recorded layers alone. The red **IN** meter shows what is going to tape,
+the blue **TP** meter shows tape playback, and the two bars between the reels show stereo output.
+
+**To stop everything**, hold **HOME** and tap **ARP**. Both tapes stop in place. Journey,
+AUTO, queued replacements, held notes, room tails and background sound stop too. A print
+already underway finishes silently. Tap **PLAY** to restart the selected tape in MANUAL.
+**To start blank**, hold **HOME** and tap **ENV twice** within four seconds. Check the
+deck letter after the first tap. Only that deck clears, with REC on and BLEED off.
 
 Each deck holds 8 seconds at 11.025 kHz or 16 seconds at half speed (LP). The two recordings
 use 8-bit logarithmic storage with rounding-error feedback. **SAVE** remembers both sets
@@ -85,15 +98,38 @@ Turn ROOM down afterwards to hear how much of the space is now part of the recor
 deck facing the opposite direction. This overwrites the other tape. Both types of bounce,
 Mirror and Journey use a four-second confirmation window; let it expire to cancel.
 
+### Tape personalities
+
+Hold **HOME** and tap **EDIT** to cycle the selected tape's playback sound. **HOME + SCL**
+returns to PLAIN. Try it on an imported clip or a finished loop. The head keeps moving and
+the other deck keeps its own sound. Ordinary wear, recording and AUTO replacement still run;
+tap **LFO** to freeze a finished take while listening. **SAVE** remembers a personality per deck.
+
+| Personality | What you hear |
+|---|---|
+| BASINSKI | Seven gaps that widen as the tape ages |
+| HECKER | Saturation that grows stronger with age |
+| ENO | A gently drifting stereo answer |
+| CATHEDRAL | Four staggered reflections feeding the room |
+| VHS | Pitch wobble with brief tracking dips |
+| WALKMAN | Soft compression and flutter |
+| ARCHIVE | Dust, crackle and rolled-off highs |
+| UNDERWATER | Slow pitch bends behind a low-pass filter |
+
+These are playback effects. USB export and dry bounce use the underlying recording.
+For a wet print, put the personality on the **source** deck: the destination switches
+to its direct head during the print. Journey below is a separate performance that replaces both tapes.
+
 ## Journey
 
 1. Hold **HOME** and turn **ALGORITHM** to choose a scene. **HOME + KNOB1** sets the length
    of each stage (10–600 seconds, default 60). Try 10 seconds for a quick listen.
 2. **Starting replaces both tapes.** Hold **GLO**, tap **ARP twice** within four seconds,
    then release. Changes arrive on the next wraps. No keys are needed.
-3. Listen for a second voice on B, the motor slowing, a wet print onto A, a third voice on B
-   and a second print. After the last wash the next chapter opens a fifth away. The display
-   names the scene, movement and chapter. Stages wait for complete takes, so they can run long.
+3. In the six scenes below, listen for a second voice on B, the motor slowing, a wet print
+   onto A, a third voice on B and a second print. After the last wash the next chapter opens
+   a fifth away. The display names the scene, movement and chapter. Stages wait for complete
+   takes, so they can run long.
 4. **GLO + ARP once** stops the conductor between prints. The current tapes keep playing.
    Finish any print before using the panel or transferring audio. A stopped or frozen tape
    pauses progression; mute, solo and a hard crossfade also prevent the automatic bounce.
@@ -110,6 +146,36 @@ Mirror and Journey use a four-second confirmation window; let it expire to cance
 Journey changes the working settings. **SAVE** remembers those controls and the selected
 scene and stage time. It does not start Journey automatically at power-on.
 
+### Endless
+
+[Listen to two chapters · 5:52](https://github.com/toonvank/fm1-oxide/releases/download/v1.3/oxide-endless.mp3)
+· [Opening phrase and two returns · 24 seconds](https://github.com/toonvank/fm1-oxide/releases/download/v1.3/oxide-endless-refrains.wav)
+
+The seventh Journey scene changes **one tape at a time**. The other plays through the
+change. Each chapter opens with a variation on the first phrase, moves through a duet,
+then returns to the opening notes on piano or felt piano. The next chapter borrows a
+different set of instruments from the six scenes above. There are no automatic bounces.
+
+1. For a personal theme, play a short melody on **A** with REC on. Try **C4, G4, B♭4,
+   F4, E♭4, D4, G3** over seven seconds, leaving space before the last note. Otherwise let AUTO
+   play, or start with empty tapes for a four-note theme. OXIDE remembers up to eight
+   note entrances, not a copy of the sound. Imported audio isn't transcribed.
+2. Hold **HOME** and turn **ALGORITHM** to **ENDLESS**. Set **HOME + KNOB1** to 10 seconds
+   for quick changes. **Both recordings will be replaced over time.** Hold **GLO** and
+   tap **ARP twice** within four seconds to start.
+3. Watch the bottom line for the chapter, deck and movement. **NEXT** means the change
+   is queued for that deck's wrap. Once both tapes finish recording, the countdown shows
+   how long they'll play together before the next change is queued.
+4. Stop a motor with **PLAY** or freeze a deck with **LFO** to pause the conductor,
+   including a queued change. Restart or thaw to resume. **SEQ** while lit cancels the
+   queued change and ends Endless, even if you're looking at the other deck.
+5. Tap **ARP** once, with or without **GLO**, to end Endless and keep both loops playing.
+   A take already being recorded finishes its lap. **HOME + ARP** stops everything immediately.
+
+To keep the whole performance, use [USB stereo recording](#record-a-stereo-performance)
+on Android. To save the current pair as a session, end Endless first and let both decks
+finish their laps. The opening phrase memory lives only in the running instrument.
+
 ## Studio
 
 Press **GLO + EDIT** to enter or leave. Turn **SELECT** to change page. Read the bottom two
@@ -123,6 +189,15 @@ decks without closing the editor. PRESETS still changes the sound.
 | 3 SCORE | Composition style | Density | Mutation | Tension |
 | 4 MIX | Duck this deck | A/B crossfade | Background texture | Texture level |
 | 5 SPACE | Shift | Smear | Far | Ring |
+| 6 INPUT | Tone | Added attack | Release | Detune ±50 cents |
+| 7 FEEL | Nostalgia | Distance | Fragility | Loneliness |
+
+**Input.** Page 6 follows PRESETS. Each of the 14 instruments has one set of controls shared
+across A and B. Tone changes sample brightness or the balance of the synth's two layers.
+Attack adds up to a second of fade-in. Release ranges from a quarter to four times the usual
+release time. These four edits apply to new notes. **GLO + PRESETS** also adjusts held notes
+of that instrument, from 0 to 100. The settings apply to your playing and AUTO. **SAVE**
+keeps them across restarts. Zero on all four knobs and level 100 restore the original sound.
 
 **Motor.** The first pass records at normal speed. Subsequent laps glide to the chosen
 speed: −12 gives half speed and −24 quarter speed. SLIP is fine detuning. WOW and FLUTTER
@@ -141,7 +216,37 @@ PROCESSION and SUSPENSION build groups of chords. STARS scatters high notes over
 FLOOD accelerates the entrances. FRACTURE shortens the repeats. STILLNESS sustains one chord.
 DECEMBER uses a soft, uneven melody. DENSITY changes note count; MUTATE changes scale degrees
 on later takes, and TENSION raises some notes one scale step. EDIT locks the variation.
-These controls shape the ten new styles, not ORIGINAL or imported audio.
+These controls shape the twelve alternative scores. They don't change ORIGINAL or imported audio.
+
+**RECALL** lets an old phrase return in another voice. Record a few notes with REC on,
+switch instruments, then select RECALL, enable AUTO and queue **SEQ**. Each deck remembers
+up to eight note entrances and their relative timing from each of its last four replaced
+takes. Once there are two, RECALL reaches past the most recent one. DENSITY chooses how
+much of the phrase returns. Change the key, scale or loop length to hear it move.
+
+**DIALOGUE** listens to the other deck. A asks in the first half of its loop; B answers
+in the second half of its own. Try piano on A, choir on B, with DIALOGUE and AUTO on both.
+Queue **SEQ** on each deck. Equal lengths keep their relative timing steady; different
+lengths let the voices drift past each other. Play a new line with REC on, then queue
+the other deck to hear its answer. **EDIT** locks the chosen phrase.
+
+Both scores use notes from playing or AUTO. A recorded live line takes priority; a chord
+contributes its bottom note. With nothing to draw on, a short opening theme starts the
+exchange. Imported audio isn't transcribed. Clearing or importing a deck, restoring a
+session or switching off clears the corresponding phrase history. **SEQ** can still be
+cancelled before the wrap.
+
+**Feel.** Page 7 works separately on each deck. Try it on a frozen loop:
+
+| Knob | What you hear |
+|---|---|
+| NOSTALGIA | A darker, wavering copy of an earlier part of the loop |
+| DISTANCE | The stereo image narrows, softens and recedes |
+| FRAGILITY | Uneven dips in level, without permanent dropouts |
+| LONELINESS | Slow swells and silences; fewer notes on the next AUTO take, down to one at 100 |
+
+Turn all four to zero for clean bypass. These controls leave the stored audio intact.
+**SAVE** remembers both decks' settings.
 
 **Mix and space.** DUCK makes the selected deck recede when the other sounds. The other controls
 on these two pages are shared. Crossfade left for A, right for B; the centre plays both at full
@@ -169,7 +274,13 @@ the eraser stops further damage but does not restore what it erased.
 ## Keep a tape
 
 Select the deck with **GLO + PLAY**, let its first pass finish and stop Journey if running.
-In `python3 tools/tape_studio.py` click **Get tape from FM-1**. The take is saved in `out/takes/`
+Cancel a queued replacement with **SEQ** before reading.
+
+On [Android](#android), open **Library → Get tape from FM-1**, name the take and tap
+**Read tape**. Both v1.2.1 and newer builds read the deck selected on the keyboard.
+The app adds a copy to the library and leaves the current studio clip open.
+
+On Linux, in `python3 tools/tape_studio.py` click **Get tape from FM-1**. The take is saved in `out/takes/`
 and is immediately available to audition or send back. Or use:
 
     python3 tools/tape.py --receive -o out/takes/memory-A.oxt
@@ -184,14 +295,104 @@ the computer disconnects, the panel and write head resume after four seconds.
 
 **Once:** [install](#install) the standalone firmware built from this tree.
 
-**For each loop:**
+### Android
+
+[OXIDE Tape](android/) is a native Kotlin app using Jetpack Compose and Material 3 Expressive.
+It works offline. You need Android 8 or later with USB host and MIDI support.
+
+**[Download OXIDE Tape 0.5 for Android](https://github.com/toonvank/fm1-oxide/releases/download/v1.3/OXIDE-Tape-0.5.apk)** (debug build).
+For development builds, sign in to GitHub, open **Actions → Android APK**, select a
+successful run and download `OxideTape-debug.apk` under **Artifacts**. The workflow runs
+on Android changes in pull requests and on `main`, or manually via **Run workflow**.
+Each runner generates a debug signing key, so you may need to uninstall a previous
+test build before installing a new one. **Export takes, sessions and performances before uninstalling.**
+
+1. Try **Preview** on the built-in loop, record the phone microphone, or open a local audio
+   file, video or `.oxt`. Android's Share menu also accepts audio and video. For media files,
+   set the start and length, then listen to the cut. Loops over eight seconds use LP.
+2. Connect the running FM-1 with a USB data cable or OTG adapter. **On FM-1** sends to the
+   deck selected with **GLO + PLAY** and works on v1.2.1. **Tape A** and **Tape B** address
+   a deck directly on the newer firmware. Sending replaces that recording.
+3. Tap **Send** and wait for confirmation. This transfers a finished clip over USB MIDI.
+   If interrupted, resend or press **SEQ** on the FM-1 to discard a partial load.
+
+**Library:** Tap **Save take** to keep a named copy of a cut or mic recording on the
+phone. You can also [read a tape from the FM-1](#keep-a-tape). Tap a play button to
+audition a saved take, or tap its name to open it in the studio for sending.
+Use **⋮ → Export .oxt** to save a portable copy outside the app. **Open file** loads
+it again without trimming or changing its level. The same menu lets you rename or
+delete a library entry. Uninstalling the app removes its private library.
+
+#### Sessions and live mixer
+
+These features need OXIDE Tape 0.3 or later and the matching firmware built from this tree.
+On v1.2.1, use the single-tape library and **On FM-1** instead.
+
+1. Stop Journey, finish any bounce, cancel pending SEQ replacements and let **both** decks
+   complete their first lap. In **Sessions**, tap **Save session from FM-1**. The tapes
+   keep playing with writes and ageing paused while the phone reads them.
+2. **View mix** shows the saved controls offline. **⋮ → Export .oxs** makes a portable
+   session file. Use **Open file** in the studio to import it to the phone.
+3. **Restore** replaces both recordings and the working controls. The app saves the
+   current pair as a **Recovery** session first. Keep USB connected while the FM-1
+   goes silent and loads both tapes. If interrupted, the FM-1 discards any partially
+   overwritten deck after four seconds or when you press **SEQ**. Let both decks
+   finish a lap again, then restore the desired session or its recovery copy.
+
+An `.oxs` keeps the original tape bytes, head positions, direction, motor, freeze,
+wear age, instruments, input edits, mix, personalities and effect settings.
+Held notes, phrase and key-light history, temporary splices, reverb tails and a running
+Journey are not part of the snapshot. **SAVE** on the keyboard still stores
+settings only; keep your audio on the phone before powering off.
+
+**Live mixer** follows the keyboard over USB MIDI. Adjust level, pan, mute, solo
+and transport for each deck, plus crossfade, dirt and room. Select **A · Sound**
+or **B · Sound** to change instrument, input level, personality, wear and echo.
+Input level follows the instrument across both decks. The two tape faders
+control playback independently. Changes take effect immediately.
+With OXIDE Tape 0.5 and FEEL firmware, scroll down for the four **Feel** sliders
+and **Score** on each deck. The score starts with the next AUTO take. The FM-1's
+**SEQ** button still controls when to replace the loop. **View mix** shows these
+settings offline for sessions made with FEEL firmware.
+
+#### Record a stereo performance
+
+Connect the FM-1, then choose **Record → USB performances → Record USB stereo** in
+OXIDE Tape 0.4 or later. Android asks for microphone permission for USB inputs too.
+The app checks that it is recording from the FM-1. **Record mic** is a separate
+option for short mono loops.
+
+The stereo WAV captures the complete output including both decks, live playing,
+pan and reverb. You can also start recording inside **Live mixer** and adjust
+the mix as you play. Watch the L/R meters, keep the app in the foreground and
+tap **Finish** when done. Leaving the app ends the recording. A USB disconnect
+stops capture and keeps the audio already written.
+
+Open **Record → USB performances** to play the recording, **Export WAV** to a
+folder of your choice, or **Cut loop** to make a mono tape from a section of
+the performance. The original stays in the app. A 16-bit stereo WAV uses
+about 11 MB per minute at 44.1 or 48 kHz, with a 4 GiB limit per file.
+
+To build the APK, open `android/` in Android Studio or use JDK 17, Gradle 9.1.0 and
+Android SDK 36 with `ANDROID_HOME` set:
+
+    gradle -p android testDebugUnitTest lintDebug assembleDebug
+
+The installable debug APK is `android/build/outputs/apk/debug/OxideTape-debug.apk`.
+
+### Linux Tape Studio
 
 1. Connect the FM-1 to the computer with a USB data cable. Start it normally and leave OXIDE playing.
 2. On Linux, run `python3 tools/tape_studio.py`. **Open** a song or video, set the start and length,
    then **Cut loop**. Or select a microphone or other computer input and press **Record input**.
-3. **Listen to cut** to check the splice. Select A or B with **GLO + PLAY** on the FM-1.
-   Click **Send to FM-1 via USB**. The cut replaces just the selected tape; the other keeps playing.
+3. **Listen to cut** to check the splice. Choose **Tape A** or **Tape B** in Tape Studio,
+   then click **Send to A** or **Send to B**. That deck becomes selected on the FM-1.
+   The cut replaces just that tape; the other keeps playing.
    Wait for **Playing on FM-1**. You can now unplug USB if the FM-1 stays powered.
+
+For v1.2.1 or earlier, select the deck on the FM-1 with **GLO + PLAY** and choose
+**FM-1 selection (legacy)** in Tape Studio. The CLI uses the hardware selection by default.
+With the current build, `python3 tools/tape.py my-loop.oxt --send --deck B` targets B directly.
 
 Playback starts in MANUAL with REC and ECHO off. Set the decay with the FM-1 knobs.
 Play over it, press **REC** to overdub, **LFO** to keep a moment, or **FX** to reverse.
@@ -243,15 +444,19 @@ To compare patterns on a saved take, run:
 | ALGORITHM | Choose AUTO or one of seven scales |
 | GLO + ALGORITHM | Choose the tonic from C through B, or AUTO to follow the tape |
 | PRESETS | Choose one of the [fourteen sounds](#sounds) for live keys and the next AUTO tape |
+| GLO + PRESETS | Input level of the selected instrument, 0–100 |
 | GLO + PLAY | Switch between A and B |
 | GLO + EDIT | Open or close [Studio](#studio). SELECT changes pages; KNOB1–4 edit the four values |
 | GLO + LFO | Hold or release the shared reverb tail |
 | GLO + REC twice | Dry bounce onto the selected tape, freeing the other |
 | HOME + REC twice | Wet bounce through DIRT and ROOM, freeing the other tape |
 | HOME + FX twice | Mirror the selected take onto the other deck in reverse, overwriting it |
+| HOME + EDIT / SCL | Cycle [tape personalities](#tape-personalities) / return to PLAIN |
+| HOME + ENV twice | Clear only the selected deck and start a blank manual take |
+| HOME + ARP | Stop both tapes, Journey, AUTO, pending SEQ, voices, room and background |
 | HOME + ALGORITHM / KNOB1 | Choose a [Journey](#journey) scene / set stage duration |
 | GLO + ARP | Twice to start Journey and replace both tapes; once to stop between prints |
-| HOME + SELECT | Selected tape level, 0–100 |
+| HOME + SELECT | Selected tape playback level, 0–100. The live instrument stays audible |
 | HOME + PRESETS | Selected tape pan, left to right |
 | SCL | Cycle through single notes, triads, sevenths and open triads |
 | GLO | Toggle the generated note and tape lights |
@@ -384,7 +589,8 @@ builds the physical model if the file is absent. To choose another piano or outp
 
 ## Install
 
-Install `out/oxide.fwsc` once, like any other FM-1 firmware. This replaces the existing firmware.
+Download [oxide.fwsc from the latest release](https://github.com/toonvank/fm1-oxide/releases/latest/download/oxide.fwsc)
+and save it as `out/oxide.fwsc`, or build it above. This replaces the existing firmware.
 Back up first and keep the unit powered and connected until it restarts. With `mido` and
 `python-rtmidi` installed, connect the FM-1 by USB and run:
 

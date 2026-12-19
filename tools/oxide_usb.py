@@ -16,8 +16,10 @@ def frame(sequence, payload):
     return HEADER + bytes([sequence & 127]) + packed + b"\xf7"
 
 
-def packets(tape):
-    yield b"B" + struct.pack("<I", len(tape) - 4) + tape[:4]
+def packets(tape, deck=None):
+    if deck not in (None, "A", "B"):
+        raise ValueError("Choose tape A or B.")
+    yield b"B" + struct.pack("<I", len(tape) - 4) + tape[:4] + (deck or "").encode("ascii")
     for pos in range(4, len(tape), 256):
         yield b"D" + struct.pack("<I", pos - 4) + tape[pos:pos + 256]
     yield b"E"
@@ -75,6 +77,9 @@ def connection(port):
                     if data[5] == 7:  # CRC mismatch
                         break
                     if data[5]:
+                        if payload[:1] == b"B" and len(payload) == 10 and data[5] == 4:
+                            raise ValueError("This firmware needs deck selection on the FM-1. "
+                                             "Use GLO + PLAY, then choose the FM-1 selection.")
                         if data[5] == 9:
                             raise ValueError("Select a recorded tape and wait for its first wrap. Cancel any pending SEQ.")
                         if payload[:1] == b"R":
@@ -102,9 +107,9 @@ def connection(port):
         tx.close_port()
 
 
-def send(tape, port=None, progress=None):
+def send(tape, port=None, progress=None, deck=None):
     with connection(port) as request:
-        for i, payload in enumerate(packets(tape), 1):
+        for i, payload in enumerate(packets(tape, deck), 1):
             request(i, payload)
             if progress and (i % 16 == 0 or payload == b"E"):
                 progress(100 if payload == b"E" else min(99, (i - 1) * 25600 // (len(tape) - 4)))

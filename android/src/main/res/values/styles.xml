@@ -1,0 +1,9 @@
+<resources>
+    <style name="TapeTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101214</item>
+        <item name="android:colorAccent">#FFB65A</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#101214</item>
+    </style>
+</resources>

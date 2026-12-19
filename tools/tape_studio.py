@@ -53,16 +53,19 @@ class Studio(Gtk.ApplicationWindow):
         self.box.append(self.take)
         self.controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, sensitive=False)
         self.box.append(self.controls)
-        self.row(self.button("Listen to cut", self.listen), self.button("Stop", self.stop),
-                 self.button("Send to FM-1 via USB", self.transfer, "suggested-action"),
-                 parent=self.controls)
+        self.row(self.button("Listen to cut", self.listen), self.button("Stop", self.stop), parent=self.controls)
+        self.target = Gtk.DropDown.new_from_strings(["Choose tape…", "Tape A", "Tape B", "FM-1 selection (legacy)"])
+        self.send_button = self.button("Send via USB", self.transfer, "suggested-action")
+        self.send_button.set_sensitive(False)
+        self.target.connect("notify::selected", self.destination_changed)
+        self.row(Gtk.Label(label="Replace"), self.target, self.send_button, parent=self.controls)
         self.controls.append(Gtk.Separator())
         self.controls.append(Gtk.Label(label="Local preview  ·  1 min life, wear 50  ·  Set FM-1 controls on the unit",
                                        xalign=0, css_classes=["dim-label"]))
         self.options = [Gtk.DropDown.new_from_strings([s.upper() for s in choices])
                         for choices in (tape.STOCKS, tape.PATTERNS, tape.CURVES)]
         self.row(*self.options, self.button("Render & play 60 s", self.render), parent=self.controls)
-        self.status = Gtk.Label(label="USB: select A or B with GLO + PLAY on the FM-1. Sending replaces the selected tape.", xalign=0, wrap=True,
+        self.status = Gtk.Label(label="Get reads the deck selected on the FM-1. Choose a destination here before sending.", xalign=0, wrap=True,
                                 max_width_chars=65, selectable=True)
         self.box.append(self.status)
 
@@ -142,6 +145,7 @@ class Studio(Gtk.ApplicationWindow):
 
     def ready(self, result):
         self.path, self.audio = result
+        self.target.set_selected(0)
         self.wave.queue_draw()
         self.controls.set_sensitive(True)
         speed = "LP" if self.audio[:4] == b"OXT2" else "Normal"
@@ -197,12 +201,28 @@ class Studio(Gtk.ApplicationWindow):
             args += ["-af", "aresample=22050,asetrate=11025"]
         self.play(*args, self.path)
 
-    def transfer(self, _):
-        def progress(percent):
-            GLib.idle_add(self.status.set_text, f"Sending to FM-1…  {percent}%")
+    def destination_changed(self, *_):
+        index = self.target.get_selected()
+        self.send_button.set_sensitive(index != 0)
+        self.send_button.set_label(("Send via USB", "Send to A", "Send to B", "Send to selected tape")[index])
+        if index == 3:
+            self.status.set_text("Select A or B with GLO + PLAY on the FM-1. Sending replaces that tape.")
+        elif index:
+            self.status.set_text(f"USB will replace tape {'AB'[index - 1]} only.")
 
-        self.run_job("Looking for OXIDE on USB…", lambda: tape.send(self.audio, progress=progress),
-                     lambda _: self.status.set_text("Playing on FM-1   ·   MANUAL   ·   REC OFF   ·   ECHO OFF"))
+    def transfer(self, _):
+        index = self.target.get_selected()
+        if not index:
+            return
+        deck = (None, "A", "B", None)[index]
+        target = f"tape {deck}" if deck else "selected tape"
+
+        def progress(percent):
+            GLib.idle_add(self.status.set_text, f"Sending to {target}…  {percent}%")
+
+        self.run_job(f"Looking for OXIDE on USB · {target}…",
+                     lambda: tape.send(self.audio, progress=progress, deck=deck),
+                     lambda _: self.status.set_text(f"Playing on FM-1 · {target} · MANUAL · REC OFF · ECHO OFF"))
 
     def render(self, _):
         settings = [d.get_selected_item().get_string().lower() for d in self.options]

@@ -60,7 +60,8 @@ def main():
         expected.append(frame[:5] + bytes([status, 0xf7]))
 
     schedule(oxide_usb.frame(0, b"?"))
-    for seq, payload in enumerate(oxide_usb.packets(clip), 1):
+    # Start on A, as at power-on. Target B without touching the panel.
+    for seq, payload in enumerate(oxide_usb.packets(clip, deck="B"), 1):
         frame = oxide_usb.frame(seq, payload)
         if seq == 3:
             schedule(frame[:10] + bytes([frame[10] ^ 1]) + frame[11:], status=7)
@@ -106,7 +107,10 @@ def main():
     with Image.open(folder / "work/panel.ppm") as panel:
         panel.save(folder / "panel.png")
     audio = np.fromfile(folder / "usb.raw", "<i2")[::2]
-    if len(audio) < 88200 or b"CLIP PASS" not in (folder / "memory.bin").read_bytes():
+    memory = (folder / "memory.bin").read_bytes()
+    if b"B VOL " not in memory:
+        raise SystemExit("Targeted upload did not select tape B")
+    if len(audio) < 88200 or b"CLIP PASS" not in memory:
         raise SystemExit("Missing USB audio or clip playback after HOME")
     for x in (audio[-44100:], audio[-88200:-44100]):
         peak = np.argmax(abs(np.fft.rfft(x * np.hanning(len(x)))))

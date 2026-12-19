@@ -97,12 +97,12 @@ static float ox_fall(float seconds)
     return seconds > 0.0f ? 1.0f - 1.0f / (seconds * (float)OX_FS) : 1.0f;
 }
 
-static void ox_tone_on(ox_pv_t *v, uint32_t snd, uint32_t note, float vel, float level)
+static void ox_tone_on(ox_pv_t *v, uint32_t snd, uint32_t note, float vel, float level, float tuning)
 {
     uint32_t j = snd - OX_SND_TINES, band = note < 60u ? 0u : (note - 48u) / 12u;
     const ox_patch_t *p = &ox_patch[j];
     ox_tone_t *t = &v->tone;
-    float inc = ox_inc_of(note);
+    float inc = ox_inc_of(note) * tuning;
     if (snd == OX_SND_CELLO) inc *= 0.5f;
     float inc2 = inc * p->ratio + p->offset_hz / (float)OX_FS;
     t->body = ox_table(j, band, 0);
@@ -128,7 +128,7 @@ static inline float ox_wave(const float *wave, uint32_t phase)
     return wave[i] + f * (wave[i + 1u] - wave[i]);
 }
 
-static void ox_tone_mix(ox_pv_t *v, float *mix, uint32_t n)
+static void ox_tone_mix(ox_pv_t *v, float *mix, uint32_t n, float delta)
 {
     ox_tone_t *t = &v->tone;
     uint32_t i, a = t->phase, b = t->phase2;
@@ -138,7 +138,8 @@ static void ox_tone_mix(ox_pv_t *v, float *mix, uint32_t n)
             env += v->att;
             if (env > 1.0f) env = 1.0f;
         }
-        mix[i] += gain * env * (ox_wave(t->body, a) + blend * ox_wave(t->colour, b));
+        v->trim += delta;
+        mix[i] += gain * env * v->trim * (ox_wave(t->body, a) + blend * ox_wave(t->colour, b));
         a += t->step;
         b += t->step2;
         blend *= t->fade;

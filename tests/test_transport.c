@@ -31,7 +31,9 @@ static const oxide_io_t host = {.led = light, .ms = clock_ms, .rand = clock_ms, 
 static void reset(void)
 {
     focus = bounce = loading = arm_until = 0;
-    journey = studio = page = export_token = usb_hint = solo = 0;
+    journey = studio = page = export_token = usb_hint = solo = session_mode = committed_token = 0;
+    resetting = stop_after_print = 0;
+    memset(ox_inputs, 0, sizeof ox_inputs);
     crossfade = texture = ambience = profile = 0;
     interval = 6;
     send_gain = 1.0f;
@@ -48,6 +50,7 @@ static void reset(void)
     for (uint32_t d = 0; d < 2; d++) {
         decks[d].send = room.link[d];
         decks[d].receive = room.link[d ^ 1u];
+        decks[d].partner = &decks[d ^ 1u];
     }
     OTHER.leader = &OX;
     OX.autoplay = 0;
@@ -218,6 +221,19 @@ static void clips(void)
     assert(!loading && !OX.recorded && !OX.imported && oxide_data(&end, 1));
     assert(ox_tape_read(&OX, 300) == 0.0f);
     puts("PASS  aborted upload cannot play stale or partial data");
+
+    uint8_t target[10];
+    memcpy(target, begin, sizeof begin);
+    target[9] = 'C';
+    assert(oxide_data(target, sizeof target) && !loading && !focus);
+    target[9] = 'B';
+    assert(!oxide_data(target, sizeof target) && loading && focus);
+    target[9] = 'A';
+    assert(oxide_data(target, sizeof target) && loading && focus);
+    press(BTN_SEQ);
+    assert(!loading && !oxide_data(target, sizeof target) && !focus);
+    press(BTN_SEQ);
+    puts("PASS  explicit USB destination rejects invalid decks and cannot change mid-transfer");
 }
 
 static void deterioration(void)
@@ -665,6 +681,126 @@ static void home_combo(uint32_t id)
     oxide_ui(OX_BTN_UP | BTN_HOME, 0);
 }
 
+static void input_level(int32_t clicks)
+{
+    press(BTN_GLO);
+    oxide_ui(OX_TURN | ENC_PRESETS, clicks);
+    oxide_ui(OX_BTN_UP | BTN_GLO, 0);
+}
+
+static void inputs(void)
+{
+    /* Compare the actual recorded waveforms, not just encoder values. */
+    float energy[2] = {0};
+    for (uint32_t quiet = 0; quiet < 2; quiet++) {
+        reset();
+        OX.voice = OX_SND_TINES;
+        if (quiet) input_level(-15);
+        OX.volume = 0;
+        play(2048);
+        oxide_note(60, 75);
+        play(4096);
+        assert(OX.input_peak > 0.001f && !OX.playback_peak && OX.recorded);
+        assert(OX.gain_l < 0.001f && OX.monitor_l == 1.0f);
+        for (uint32_t i = 512; i < OX.w; i++) {
+            float s = ox_tape_read(&OX, i);
+            energy[quiet] += s * s;
+        }
+    }
+    assert(energy[1] > 0.055f * energy[0] && energy[1] < 0.08f * energy[0]);
+    oxide_ui(OX_TURN | ENC_PRESETS, 1);
+    input_level(-20);
+    oxide_note(64, 100);
+    play(512);
+    assert(OX.pv[0].trim == 0.25f && OX.pv[1].trim == 0.0f);
+    input_level(10);
+    play(512);
+    assert(OX.pv[0].trim == 0.25f && OX.pv[1].trim == 0.5f && !lights_off);
+    puts("PASS  quarter-level overdub, independent held instruments and tape-only playback fader");
+
+    combo(BTN_EDIT);
+    oxide_ui(OX_TURN | ENC_SELECT, 5);
+    oxide_ui(OX_TURN | ENC_KNOB1, -8);
+    oxide_ui(OX_TURN | ENC_KNOB2, 12);
+    oxide_ui(OX_TURN | ENC_KNOB3, 9);
+    oxide_ui(OX_TURN | ENC_KNOB4, -25);
+    oxide_note(64, 110);
+    play(256);
+    assert(OX.pv[2].tone.step < OX.pv[1].tone.step && OX.pv[2].tone.blend < OX.pv[1].tone.blend);
+    assert(OX.pv[2].att < OX.pv[1].att && OX.pv[2].rel > OX.pv[1].rel);
+    OX.pitch = -7;
+    home_combo(BTN_EDIT);
+    press(BTN_SAVE);
+    reset();
+    oxide_init(&host);
+    assert(OX.voice == OX_SND_VIBES && OX.character == OX_BASINSKI && !OTHER.character);
+    assert(ox_inputs[OX_SND_TINES].cut == 75 && ox_inputs[OX.voice].cut == 50);
+    assert(ox_inputs[OX.voice].cents == -25 && ox_inputs[OX.voice].attack == 60);
+    saved_size = V12_BYTES;
+    reset();
+    oxide_init(&host);
+    assert(OX.pitch == -7 && !OX.volume && OX.voice == OX_SND_VIBES && !OX.character);
+    assert(!ox_inputs[OX.voice].cut && !ox_inputs[OX.voice].cents);
+    puts("PASS  patch edits affect new notes, SAVE restores both strips, v1.2 keeps neutral input");
+}
+
+static void tape_management(void)
+{
+    reset();
+    OX.state = OTHER.state = OX_PLAY;
+    OX.recorded = OTHER.recorded = OX.freeze = OTHER.freeze = 1;
+    OX.age = 120u * OX_FS;
+    for (uint32_t i = 0; i < OX.N; i++)
+        snapshot[i] = OX.tape[i] = ox_pack(0.31f * ox_sin((float)(i % 40) / 40.0f));
+    OTHER.tape[0] = ox_pack(0.4f);
+    play(1024);
+    assert(OX.playback_peak > 0.1f && !OX.input_peak);
+    for (uint32_t c = 1; c < OX_CHARACTERS; c++) {
+        home_combo(BTN_EDIT);
+        play(4096);
+        assert(OX.playing_character == c && OX.character_mix == 1.0f && !OTHER.character);
+        assert(OX.playback_peak > 0.001f && OX.age == 120u * OX_FS);
+    }
+    home_combo(BTN_SEL);
+    play(2048);
+    assert(!OX.character && !OX.character_mix && !OX.chord && !OX.lock);
+    assert(!memcmp((const void *)OX.tape, snapshot, OX.N) && OX.w == (1024 + 8 * 4096 + 2048) / 4);
+    puts("PASS  all eight personalities and bypass preserve frozen samples, age and running head");
+
+    home_combo(BTN_ENV);
+    assert(arm_until && OX.recorded);
+    combo(BTN_PLAY);
+    assert(!arm_until && focus);
+    home_combo(BTN_ENV);
+    assert(arm_until && OX.recorded);
+    OX.bleed = OX.ghost = 100;
+    oxide_note(64, 120);
+    home_combo(BTN_ENV);
+    uint32_t head = OTHER.w;
+    play(4096);
+    assert(!arm_until && !OX.recorded && !OX.autoplay && OX.rec_on && !OX.bleed);
+    assert(!ox_tape_read(&OX, 0) && OTHER.w > head && !memcmp((const void *)OTHER.tape, snapshot, OTHER.N));
+    puts("PASS  switching decks cancels clear; confirmed clear leaves the other recording playing");
+
+    ambience = 80;
+    OX.voice = OX_SND_STRINGS;
+    oxide_note(60, 110);
+    press(BTN_ENV);
+    play(OX_FS);
+    combo(BTN_LFO);
+    journey = OX.seq_queued = OTHER.seq_queued = 1;
+    head = OTHER.w;
+    home_combo(BTN_ARP);
+    play(4096);
+    for (uint32_t i = 0; i < 512; i++) assert(!block[i]);
+    assert(!journey && !MASTER.hold_room && !ambience && !pedal_down && !OX.motor && !OTHER.motor);
+    assert(!OX.seq_queued && !OTHER.seq_queued && OTHER.w == head && OX.recorded && OTHER.recorded);
+    press(BTN_PLAY);
+    play(OX_FS);
+    assert(OX.motor && !OTHER.motor && OTHER.w == head);
+    puts("PASS  stop all silences both decks, sustained keys, Journey, AIR and held room without clearing");
+}
+
 static void studio_controls(void)
 {
     reset();
@@ -768,7 +904,99 @@ static void phrases(void)
     ox_compose(&OTHER);
     assert(OTHER.mode == OX.mode && OTHER.root == OX.root);
     for (uint32_t i = 0; i < OTHER.ev_n; i++) assert(OTHER.ev[i].note == OX.ev[i].note);
-    puts("PASS  ten scores at every density, phrase lock, gradual forgetting and harmonic canon");
+    puts("PASS  twelve scores at every density, phrase lock, gradual forgetting and harmonic canon");
+}
+
+static void musical_memory(void)
+{
+    reset();
+    OX.voice = OX_SND_HARP;
+    OX.rec_on = 0;
+    ox_note(&OX, 70, 90);
+    assert(!OX.current.count);
+    OX.rec_on = 1;
+    ox_note(&OX, 60, 98);
+    play(OX_FS / 4u);
+    ox_note(&OX, 64, 87);
+    play(OX_FS / 2u);
+    ox_note(&OX, 67, 82);
+    press(BTN_SEQ);
+    press(BTN_SEQ);
+    play(3u * OX_FS - 3u * OX_FS / 4u);
+    assert(OX.current.count == 3 && !OX.past_n && OX.state == OX_PLAY);
+    press(BTN_SEQ);
+    play(3u * OX_FS);
+    assert(OX.past_n == 1 && !OX.current.count);
+    ox_note(&OX, 72, 90);
+    OX.style = OX_RECALL;
+    OX.voice = OX_SND_VIBES;
+    OX.tension = OX.mutation = 0;
+    OX.tonic = 3; /* D major */
+    OX.loop10 = 160;
+    press(BTN_ARP);
+    press(BTN_SEQ);
+    play(3u * OX_FS);
+    assert(OX.past_n == 2 && OX.ev_n == 3 && OX.dec == 8u);
+    assert(OX.ev[0].note == 62 && OX.ev[1].note == 66 && OX.ev[2].note == 69);
+    assert(OX.ev[0].sound == OX_SND_VIBES);
+    assert(OX.ev[1].start - OX.ev[0].start < OX.ev[2].start - OX.ev[1].start);
+    assert(OX.ev[2].start > 12u * OX_FS && OX.ev[2].start + OX.ev[2].hold < 16u * OX_FS);
+    puts("PASS  RECALL skips unrecorded keys, survives SEQ cancellation and revoices an older rhythm on LP");
+
+    OTHER.style = OX_DIALOGUE;
+    OTHER.autoplay = 1;
+    OTHER.tension = OTHER.mutation = 0;
+    ox_compose(&OTHER);
+    assert(OTHER.ev_n == 3 && OTHER.ev[0].note == 62 && OTHER.ev[2].note == 62);
+    assert(OTHER.ev[0].start > OTHER.N * OTHER.dec / 2u);
+    OTHER.lock = 1;
+    ox_note(&OX, 74, 90);
+    ox_compose(&OTHER);
+    assert(OTHER.ev_n == 3 && OTHER.ev[0].note == 62);
+    OTHER.lock = 0;
+    ox_compose(&OTHER);
+    assert(OTHER.ev_n == 1 && OTHER.ev[0].note == 74);
+    ox_note(&OTHER, 65, 90);
+    OX.style = OX_DIALOGUE;
+    OX.tonic = 0;
+    ox_compose(&OX);
+    assert(OX.ev_n == 1 && OX.ev[0].note == 65 && OX.ev[0].start < OX.N * OX.dec / 2u);
+    ox_import(&OX, 0, OX_DEC);
+    assert(!OX.past_n && !OX.current.count && !OX.inspiration.count);
+    puts("PASS  DIALOGUE answers planned and played notes in both directions, EDIT keeps its source, clear forgets");
+}
+
+static void emotions(void)
+{
+    reset();
+    combo(BTN_EDIT);
+    oxide_ui(OX_TURN | ENC_SELECT, 6);
+    for (uint32_t i = 0; i < 4; i++) oxide_ui(OX_TURN | (ENC_KNOB1 + i), 7 + (int32_t)i);
+    assert(OX.nostalgia == 70 && OX.remoteness == 80 && OX.fragility == 90 && OX.loneliness == 100);
+    assert(!OTHER.nostalgia && !OTHER.loneliness);
+    press(BTN_SAVE);
+    reset();
+    oxide_init(&host);
+    assert(OX.nostalgia == 70 && OX.remoteness == 80 && OX.fragility == 90 && OX.loneliness == 100);
+    OX.autoplay = 1;
+    OX.style = OX_DECEMBER;
+    ox_compose(&OX);
+    assert(OX.ev_n == 1);
+    OX.state = OX.recorded = OX.freeze = 1;
+    for (uint32_t i = 0; i < OX.N; i++)
+        snapshot[i] = OX.tape[i] = ox_pack(0.39f * ox_sin((float)(i % 40) / 40.0f));
+    play(OX_FS);
+    assert(OX.playback_peak < 0.21f && OX.playback_peak > 0.0f);
+    OX.nostalgia = OX.remoteness = OX.fragility = OX.loneliness = 0;
+    play(OX_FS);
+    for (uint32_t i = 0; i < 4; i++) assert(OX.mood[i] == 0.0f);
+    assert(OX.playback_peak > 0.3f && !OX.age && OX.w == OX_FS / 2u);
+    assert(!memcmp((const void *)OX.tape, snapshot, OX.N));
+    saved_size = V12_BYTES;
+    reset();
+    oxide_init(&host);
+    assert(!OX.nostalgia && !OX.remoteness && !OX.fragility && !OX.loneliness);
+    puts("PASS  FEEL saves per deck, leaves room in AUTO, fades to bypass and protects frozen tape and legacy settings");
 }
 
 static void printing(void)
@@ -836,6 +1064,95 @@ static void long_form(void)
     puts("PASS  autonomous chapter performs two wet prints, starts again and stops on command");
 }
 
+static void endless(void)
+{
+    reset();
+    press(BTN_HOME);
+    oxide_ui(OX_TURN | ENC_ALGORITHM, 10);
+    oxide_ui(OX_TURN | ENC_KNOB1, -6);
+    oxide_ui(OX_BTN_UP | BTN_HOME, 0);
+    assert(profile == ENDLESS && interval == 1);
+    OX.voice = OX_SND_HARP;
+    ox_note(&OX, 60, 90);
+    play(OX_FS / 2);
+    ox_note(&OX, 63, 90);
+    play(OX_FS);
+    ox_note(&OX, 67, 90);
+    play(7u * OX_FS / 2u);
+    combo(BTN_ARP);
+    assert(!journey && arm_until && !OX.seq_queued);
+    combo(BTN_ARP);
+    assert(journey && OX.seq_queued && !OTHER.seq_queued && OX.autoplay == OX_SEED);
+    press(BTN_SAVE);
+    assert(saved.profile == ENDLESS && !saved.a.autoplay && !saved.b.autoplay);
+    combo(BTN_PLAY);
+    press(BTN_LFO);
+    OTHER.life = 1;
+    OTHER.age = 60u * OX_FS;
+    play(4u * OX_FS);
+    assert(OTHER.seq_queued && OTHER.state == OX_PLAY && !OTHER.auto_due && !OTHER.past_n);
+    press(BTN_SEQ);
+    assert(!journey && !OTHER.seq_queued && !OX.seq_queued && !OTHER.autoplay);
+    play(3u * OX_FS);
+    assert(!OTHER.past_n && OTHER.current.count == 3);
+    puts("PASS  ENDLESS confirmation, frozen partner blocks a queued wrap and SEQ cancels from either deck");
+
+    combo(BTN_PLAY);
+    combo(BTN_ARP);
+    combo(BTN_ARP);
+    uint32_t now = 0xfffff000u, changes = 0, returns = 0, last = 7, previous = palette;
+    endless_last = now; /* run across the 32-bit uptime wrap */
+    for (uint32_t t = 0; t < 2500 && chapter < 3; t++) {
+        play(OX_FS / 5u);
+        now += 200u;
+        journey_tick(now);
+        assert(!bounce && journey && !OX.auto_due && !OTHER.auto_due);
+        assert(OX.state == OX_PLAY || OTHER.state == OX_PLAY);
+        assert(!OX.seq_queued || !OTHER.seq_queued);
+        if (stage != last) {
+            assert(stage == ((last + 1u) & 7u) && decks[stage & 1u].seq_queued);
+            if (!stage && changes) assert(palette != previous);
+            previous = palette;
+            last = stage;
+            changes++;
+        }
+        if (stage == 0 && chapter == 1 && OX.state == OX_PLAY && !OX.seq_queued && !OX.autoplay &&
+            endless_left > 9500u) {
+            uint32_t left = endless_left;
+            press(BTN_PLAY);
+            now += 80000u;
+            journey_tick(now);
+            assert(left == endless_left);
+            press(BTN_PLAY);
+        }
+        if (stage == 6 && OX.state == OX_CAPTURE && returns < chapter) {
+            assert(OX.ev_n == 3 && OX.ev[0].note == 60 && OX.ev[1].note == 63 && OX.ev[2].note == 67);
+            assert(OX.ev[2].start - OX.ev[1].start > OX.ev[1].start - OX.ev[0].start);
+            assert(chapter == 1 || OX.past_n == 4);
+            returns++;
+        }
+    }
+    assert(chapter == 3 && changes == 17 && returns == 2);
+    puts("PASS  ENDLESS alternates reels across clock rollover; two refrains retain live chromatic notes beyond four takes");
+    for (uint32_t i = 0; OX.seq_queued && i < 10; i++) play(OX_FS);
+    assert(OX.state == OX_CAPTURE);
+    combo(BTN_ARP);
+    play(8u * OX_FS);
+    assert(!journey && !OX.autoplay && !OTHER.autoplay && OX.state == OX_PLAY && OX.current.count);
+    reset();
+    oxide_init(&host);
+    assert(profile == ENDLESS && !journey && !OX.autoplay && !OTHER.autoplay);
+    combo(BTN_ARP);
+    combo(BTN_ARP);
+    press(BTN_ARP);
+    assert(!journey && !OX.autoplay && !OTHER.autoplay);
+    combo(BTN_ARP);
+    combo(BTN_ARP);
+    home_combo(BTN_ARP);
+    assert(!journey && !OX.motor && !OTHER.motor && !OX.seq_queued && !OTHER.seq_queued);
+    puts("PASS  ENDLESS stop finishes the current take, SAVE never auto-starts, HOME + ARP still silences both decks");
+}
+
 static void performance(void)
 {
     reset();
@@ -870,6 +1187,107 @@ static void performance(void)
     puts("PASS  shimmer and abyss transpose the room send one octave in either direction");
 }
 
+static void sessions(void)
+{
+    reset();
+    uint8_t cmd[5 + sizeof(session_t)] = {'S', 1, 2, 3, 4};
+    uint8_t reply[272], data[265] = {'F', 1, 2, 3, 4};
+    uint8_t edit[] = {'V', 9, (uint8_t)-37};
+    uint32_t len = 0;
+    assert(session_data(cmd, 5, reply, &len) == 9 && !export_token);
+    ox_import(&MASTER, 11025, OX_DEC);
+    ox_import(&OTHER, 11026, 2 * OX_DEC);
+    MASTER.w = 452;
+    MASTER.reverse = 1;
+    MASTER.pitch = -12;
+    OTHER.freeze = 1;
+    OTHER.character = OX_VHS;
+    OTHER.age = 20000;
+    ox_inputs[OX_SND_CHOIR].cut = 64;
+    for (uint32_t i = 0; i < 22051; i++) {
+        snapshot[i] = (uint8_t)(i * 13);
+        if (i < 11025) MASTER.tape[i] = snapshot[i];
+        else OTHER.tape[i - 11025] = snapshot[i];
+    }
+    assert(!mixer(edit, sizeof edit, reply, &len) && OTHER.pan == -37);
+    uint8_t query[] = {'M', 1, 2, 3, 4, 2};
+    assert(!mixer(query, 5, reply, &len) && len == 40);
+    edit[1] = 42; edit[2] = 71;
+    assert(mixer(edit, 3, reply, &len) == 3 && !OTHER.remoteness);
+    edit[2] = 70;
+    assert(!mixer(edit, 3, reply, &len) && OTHER.remoteness == 70);
+    edit[1] = 40; edit[2] = OX_RECALL;
+    assert(!mixer(edit, 3, reply, &len) && MASTER.style == OX_RECALL);
+    assert(!mixer(query, 6, reply, &len) && len == 50 && reply[46] == 70 && reply[44] == OX_RECALL);
+    edit[1] = 13;
+    edit[2] = 99;
+    assert(mixer(edit, sizeof edit, reply, &len) && OTHER.character == OX_VHS);
+    edit[2] = 2;
+    OTHER.seq_queued = 1;
+    assert(session_data(cmd, 5, reply, &len) == 9 && OTHER.seq_queued);
+    OTHER.seq_queued = 0;
+    assert(!session_data(cmd, 5, reply, &len) && len == 268);
+    memcpy(cmd + 5, reply + 4, sizeof session);
+    assert(MASTER.protected_tape && OTHER.protected_tape);
+    assert(mixer(edit, sizeof edit, reply, &len) == 8);
+    play(4096);
+    assert(MASTER.w != 452);
+    for (uint32_t at = 0; at < 22051; at += 256) {
+        memcpy(data + 5, &at, 4);
+        assert(!session_data(data, 9, reply, &len));
+        assert(len == 8 + (22051 - at > 256 ? 256 : 22051 - at));
+        assert(!memcmp(reply + 8, snapshot + at, len - 8));
+    }
+    cmd[0] = 'X';
+    assert(!read_tape(cmd, 5, reply, &len) && !export_token);
+    assert(!MASTER.protected_tape && !OTHER.protected_tape);
+    puts("PASS  two-deck snapshot protects moving reels, rejects queued replacements and blocks concurrent mixer edits");
+
+    cmd[0] = 'U';
+    cmd[5] ^= 1;
+    assert(session_data(cmd, sizeof cmd, reply, &len) && !export_token);
+    cmd[5] ^= 1;
+    assert(!session_data(cmd, sizeof cmd, reply, &len));
+    data[0] = 'W';
+    assert(session_data(data, sizeof data, reply, &len)); /* gap */
+    memset(data + 5, 0, 4);
+    data[1] = 9;
+    assert(session_data(data, sizeof data, reply, &len)); /* wrong token */
+    data[1] = 1;
+    assert(!session_data(data, sizeof data, reply, &len));
+    cmd[0] = 'C';
+    assert(session_data(cmd, 5, reply, &len) && session_mode == SESSION_WRITE);
+    oxide_ui(OX_BTN_DOWN | BTN_SEQ, 0);
+    assert(!session_mode && !export_token && !MASTER.recorded && OTHER.recorded);
+    for (uint32_t i = 0; i < OTHER.N; i++) assert(OTHER.tape[i] == snapshot[i + 11025]);
+    puts("PASS  invalid, out-of-order and cancelled session uploads never play partial data or clear untouched B");
+
+    cmd[0] = 'U';
+    assert(!session_data(cmd, sizeof cmd, reply, &len));
+    OTHER.character = 0;
+    OTHER.remoteness = MASTER.style = 0;
+    OTHER.pan = 0;
+    ox_inputs[OX_SND_CHOIR].cut = 0;
+    for (uint32_t at = 0; at < 22051; at += 256) {
+        uint32_t count = 22051 - at > 256 ? 256 : 22051 - at;
+        memcpy(data + 5, &at, 4);
+        memcpy(data + 9, snapshot + at, count);
+        assert(!session_data(data, count + 9, reply, &len));
+        assert(!session_data(data, count + 9, reply, &len));
+    }
+    cmd[0] = 'C';
+    assert(!session_data(cmd, 5, reply, &len) && !session_mode);
+    assert(!session_data(cmd, 5, reply, &len)); /* lost final acknowledgement */
+    assert(MASTER.w == 452 && MASTER.reverse && MASTER.pitch == -12 && MASTER.speed_ratio == 0.5f);
+    assert(OTHER.freeze && OTHER.age == 20000 && OTHER.character == OX_VHS && OTHER.pan == -37);
+    assert(OTHER.remoteness == 70 && MASTER.style == OX_RECALL);
+    assert(ox_inputs[OX_SND_CHOIR].cut == 64 && OTHER.dec == 2 * OX_DEC);
+    for (uint32_t i = 0; i < MASTER.N; i++) assert(MASTER.tape[i] == snapshot[i]);
+    for (uint32_t i = 0; i < OTHER.N; i++) assert(OTHER.tape[i] == snapshot[i + 11025]);
+    play(8192);
+    puts("PASS  session restores both tapes byte-for-byte, transport, speed, wear, personality, pan and shared inputs");
+}
+
 int main(void)
 {
     clips();
@@ -883,8 +1301,14 @@ int main(void)
     dual_tape();
     studio_controls();
     phrases();
+    musical_memory();
+    emotions();
     printing();
     long_form();
+    endless();
     performance();
+    inputs();
+    tape_management();
+    sessions();
     return 0;
 }

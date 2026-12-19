@@ -31,17 +31,27 @@
 enum { OX_SINGLE, OX_TRIAD, OX_SEVENTH, OX_OPEN };
 #define OX_SCORE_KEY 128u                       /* all real trigger keys are 0..127 */
 enum { OX_CAPTURE = 0, OX_PLAY = 1 };
+/* Only normal AUTO renews itself at LIFE. The conductor can ask for one
+ * scored lap, optionally banking or revisiting the opening phrase. */
+enum { OX_MANUAL, OX_AUTO, OX_ONCE, OX_SEED, OX_REPRISE };
 /* The first four IDs are also used by existing saved settings. */
 enum { OX_SND_PIANO, OX_SND_BOTH, OX_SND_PAD, OX_SND_ORGAN,
        OX_SND_TINES, OX_SND_VIBES, OX_SND_HARP, OX_SND_BOX,
        OX_SND_STRINGS, OX_SND_CHOIR, OX_SND_REEDS, OX_SND_GLASS,
        OX_SND_CELLO, OX_SND_BOWL, OX_SND_FELT, OX_SND_BROKEN, OX_SOUNDS };
 enum { OX_ORIGINAL, OX_SOLITUDE, OX_MEMORY, OX_CANON, OX_PROCESSION, OX_SUSPENSION,
-       OX_STARS, OX_FLOOD, OX_FRACTURE, OX_STILLNESS, OX_DECEMBER, OX_STYLES };
+       OX_STARS, OX_FLOOD, OX_FRACTURE, OX_STILLNESS, OX_DECEMBER, OX_RECALL, OX_DIALOGUE, OX_STYLES };
 _Static_assert(OX_SOUNDS <= 16, "queued harmony has four preset bits");
 enum { OX_CLASSIC, OX_FERRIC, OX_CHROME, OX_METAL, OX_CRINKLE, OX_STOCKS };
 enum { OX_SCATTER, OX_MIST, OX_BLOOM, OX_SPLICE, OX_SHRED, OX_PATTERNS };
 enum { OX_NATURAL, OX_STEADY, OX_EARLY, OX_LATE, OX_CURVES };
+enum { OX_PLAIN, OX_BASINSKI, OX_HECKER, OX_ENO, OX_CATHEDRAL, OX_VHS,
+       OX_WALKMAN, OX_ARCHIVE, OX_UNDERWATER, OX_CHARACTERS };
+
+/* One input strip per instrument, shared by both decks. Zero is the original
+ * patch, including unity gain. The two unused legacy IDs keep their slots. */
+typedef struct { volatile int32_t cut, tone, attack, release, cents; } ox_input_t;
+static ox_input_t ox_inputs[OX_SOUNDS];
 
 typedef struct {
     float loss, dull, hiss, wobble, flake, crackle;
@@ -75,7 +85,8 @@ typedef struct {                                /* one sample or two oscillators
     float loop_s, loop_e;                       /* a sustained sample loops between these; loop_e 0: plays once */
     uint32_t hold;                              /* a composed note: frames of sustain, then it is damped; 0: none */
     uint8_t stage;                              /* 0 idle, 1 sounding, 2 damped (fading out) */
-    uint8_t key, live, held, led;
+    uint8_t key, live, held, led, sound;
+    float trim;
     float tail, pcm[65];                        /* PNO2 decay and one decoded block + guard */
     uint32_t cached;
     ox_tone_t tone;
@@ -86,6 +97,11 @@ typedef struct {
     float gain, att;
     uint8_t note, vel, sound;                   /* preset at composition time */
 } ox_ev_t;
+
+/* Eight onsets per phrase, timed in 256ths of a lap. No audio copies. */
+typedef struct {
+    uint8_t note[8], at[8], count, root, mode;
+} ox_motif_t;
 
 typedef struct {
     const uint8_t *d;
@@ -113,7 +129,7 @@ typedef struct ox_deck_state {
     volatile uint32_t reverse;                  /* reverse playback heads, forward record head */
     volatile uint32_t freeze;                   /* 1: the tape stops ageing */
     volatile uint32_t seq_queued;               /* SEQ toggles this until the wrap consumes it */
-    volatile uint32_t autoplay;                 /* 1: the piano composes, a new tape at the end of the old one */
+    volatile uint32_t autoplay;                 /* OX_MANUAL, OX_AUTO or a single scored lap */
     volatile uint32_t frozen_rec;               /* opt-in overdubs, independent of normal REC */
     volatile uint32_t rec_on;                   /* 1: what you play goes onto the tape */
     volatile uint32_t motor;                    /* 1: the tape runs */
@@ -123,6 +139,7 @@ typedef struct ox_deck_state {
     volatile uint32_t tape_steps;               /* tape samples written so far: the reels turn with it */
     volatile float spd;                         /* tape speed 0..1 (the motor spins up and down) */
     volatile float live_peak;                   /* what you are playing, loudest of the last block */
+    volatile float input_peak, playback_peak;
     volatile uint32_t auto_due;                 /* LIFE expiry is independent of manual SEQ */
     volatile float f;                           /* wear 0..1 */
 
@@ -132,6 +149,10 @@ typedef struct ox_deck_state {
     uint32_t diffuser_idx[6];
     volatile int32_t volume, pan;
     float gain_l, gain_r, quant_error;
+    float monitor_l, monitor_r;
+    volatile uint32_t character;
+    uint32_t playing_character;
+    float character_mix, colour_lp[2], dust;
     volatile int32_t pitch, wow, flutter, slip, ghost, bleed, print, dissolve;
     volatile int32_t style, density, mutation, tension, duck;
     volatile uint32_t mute, erase, hold_room, protected_tape;
@@ -139,6 +160,11 @@ typedef struct ox_deck_state {
     uint32_t grain_clock, old_length, history_style, generation;
     uint8_t melody[12];
     const struct ox_deck_state *leader;
+    const struct ox_deck_state *partner;
+    ox_motif_t current, past[4], inspiration, refrain;
+    uint32_t live_phrase, past_n, past_next;
+    volatile int32_t nostalgia, remoteness, fragility, loneliness;
+    float mood[4], mood_lp[2];
     float *send, *receive;
     uint32_t send_pos;
     float duck_env, balance, direct_mix;
@@ -456,6 +482,10 @@ static void ox_pv_on(ox_t *o, uint32_t snd, uint32_t note, float vel, uint32_t t
     }
     if (worst < 0.0f) return;
     v = &o->pv[pick];
+    const ox_input_t *input = &ox_inputs[snd];
+    float tuning = ox_exp2((float)input->cents / 1200.0f);
+    v->sound = (uint8_t)snd;
+    v->trim = (float)(100 - input->cut) * 0.01f;
     v->hold = hold;
     v->key = (uint8_t)trigger;
     v->led = ox_strike(o, note, live);
@@ -463,8 +493,9 @@ static void ox_pv_on(ox_t *o, uint32_t snd, uint32_t note, float vel, uint32_t t
     v->held = 1;
     v->stage = 1;
     if (snd >= OX_SND_TINES && snd < OX_SND_FELT) {
-        ox_tone_on(v, snd, note, vel, level);
-        return;
+        ox_tone_on(v, snd, note, vel, level, tuning);
+        v->tone.blend *= 1.0f + 0.01f * (float)input->tone;
+        goto envelope;
     }
     v->tone.body = 0;
     for (i = 0; i < nz; i++) {
@@ -479,9 +510,7 @@ static void ox_pv_on(ox_t *o, uint32_t snd, uint32_t note, float vel, uint32_t t
     v->pos = 0.0f;
     v->cached = 0xFFFFFFFFu;
     v->tail = zs[zi].decay ? 1.0f - 0.000001f * (float)zs[zi].decay : 0.0f;
-    v->rate = (v->tail ? 0.5f : 0.25f) * ratio;
-    /* Even a sparse custom bank must wrap with at most one subtraction. */
-    if (v->loop_e && v->rate > v->loop_e - v->loop_s) v->rate = v->loop_e - v->loop_s;
+    v->rate = (v->tail ? 0.5f : 0.25f) * ratio * tuning;
     if (organ) {                                /* organ: sustained, a short attack, a pipe-like release */
         v->gain = 0.30f + 0.75f * vel * vel;
         v->lpc = 0.45f + 0.55f * vel;
@@ -506,6 +535,18 @@ static void ox_pv_on(ox_t *o, uint32_t snd, uint32_t note, float vel, uint32_t t
     }
     v->gain *= level;
     v->lp = 0.0f;
+    /* Even a sparse custom bank must wrap with at most one subtraction. */
+    if (v->loop_e && v->rate > v->loop_e - v->loop_s) v->rate = v->loop_e - v->loop_s;
+    if (input->tone < 0) v->lpc *= 1.0f + 0.0097f * (float)input->tone;
+    else v->lpc += (1.0f - v->lpc) * 0.01f * (float)input->tone;
+envelope:
+    if (input->attack) {
+        float amount = (float)input->attack * 0.01f;
+        v->env = 0.0f;
+        v->att = 1.0f / (1.0f / v->att + amount * amount * (float)OX_FS);
+    }
+    if (input->release)
+        v->rel = 1.0f - (1.0f - v->rel) * ox_exp2(-0.02f * (float)input->release);
 }
 
 /* ------------------------------------------------------------------------------------------ the pad */
@@ -585,7 +626,9 @@ static void ox_compose(ox_t *o)
     o->mode = sc;
     if (!ox_available(o, snd)) snd = o->nz ? OX_SND_PIANO : OX_SND_TINES;
     if (o->style) {
-        ox_phrase(o, L, snd);
+        if (o->style == OX_RECALL || o->style == OX_DIALOGUE) ox_answer(o, L, snd);
+        else ox_phrase(o, L, snd);
+        ox_leave_space(o);
         o->rng = stream;
         return;
     }
@@ -683,6 +726,7 @@ static void ox_compose(ox_t *o)
         o->ev[j] = t;
     }
     o->ev_n = n;
+    ox_leave_space(o);
 }
 
 static void ox_reverb_set(ox_t *o)              /* block boundary: the decay and the mix from ROOM */
@@ -723,7 +767,7 @@ static void ox_init(ox_t *o, uint32_t seed)
     o->speed_ratio = o->balance = 1.0f;
     o->density = 50; o->mutation = 25; o->tension = 20;
     o->pan = 0;
-    o->gain_l = o->gain_r = 1.0f;
+    o->gain_l = o->gain_r = o->monitor_l = o->monitor_r = 1.0f;
     o->voice = OX_SND_PIANO;
     o->freeze = 0; o->seq_queued = 0; o->autoplay = 1; o->rec_on = 1; o->motor = 1; o->pedal = 0;
     ox_length(o);
@@ -753,6 +797,9 @@ static void ox_import(ox_t *o, uint32_t samples, uint32_t dec)
     for (i = 0; i < 3u; i++) { o->head_lp[i] = 0.0f; o->read_pos[i] = 0; }
     o->mode = o->ev_n = o->ev_next = o->key_lights = 0;
     o->old_length = o->history_style = o->grain_clock = 0;
+    o->current.count = o->inspiration.count = o->refrain.count = 0;
+    o->past_n = o->past_next = o->live_phrase = 0;
+    o->mood_lp[0] = o->mood_lp[1] = 0.0f;
     o->grain_mix = o->erase_mix = 0.0f;
     o->erase = 0;
     o->fragment = 0;
@@ -762,6 +809,7 @@ static void ox_import(ox_t *o, uint32_t samples, uint32_t dec)
     o->drop_pos = o->drop_len = 0;
     o->scar_seed = o->rng;
     o->f = o->follow = o->lp1 = o->tph = o->dec_acc = o->live_peak = 0.0f;
+    o->input_peak = o->playback_peak = o->colour_lp[0] = o->colour_lp[1] = o->dust = 0.0f;
     o->reverse_mix = o->echo_mix = 0.0f;
     o->echo = 0;
     o->motor = 1;
@@ -896,6 +944,15 @@ static void ox_write(ox_t *o, uint32_t w, float in)
     o->quant_error = y - ox_pcm[q];
 }
 
+/* A pending conductor change waits for BOTH transports. A manual SEQ
+ * retains its usual single-deck behaviour, including on frozen loops. */
+static inline uint32_t ox_replacing(const ox_t *o)
+{
+    if (!o->seq_queued && !o->auto_due) return 0;
+    if (o->autoplay < OX_ONCE) return 1;
+    return o->motor && !o->freeze && (!o->partner || (o->partner->motor && !o->partner->freeze));
+}
+
 static void ox_tape_step(ox_t *o, float in)
 {
     uint32_t w = o->w;
@@ -908,9 +965,18 @@ static void ox_tape_step(ox_t *o, float in)
     }
     o->w = 0;
     o->pass++;
+    if (o->state == OX_CAPTURE && o->autoplay >= OX_ONCE) o->autoplay = OX_MANUAL;
     o->state = OX_PLAY;
-    if (!o->protected_tape && (o->seq_queued || o->auto_due)) {
+    if (!o->protected_tape && ox_replacing(o)) {
         uint32_t k;
+        if (o->autoplay == OX_SEED) o->refrain.count = 0;
+        if (o->current.count) {
+            o->past[o->past_next] = o->current;
+            o->past_next = (o->past_next + 1u) & 3u;
+            if (o->past_n < 4u) o->past_n++;
+            o->current.count = 0;
+        }
+        o->live_phrase = 0;
         o->old_length = o->recorded ? o->N : 0u;
         o->grain_clock = 0;
         o->grain_mix = 0.0f;
@@ -1025,7 +1091,7 @@ static void ox_decode_block(ox_pv_t *v, uint32_t block)
     v->cached = block;
 }
 
-static void ox_hq_mix(ox_pv_t *v, float *mix, uint32_t n)
+static void ox_hq_mix(ox_pv_t *v, float *mix, uint32_t n, float delta)
 {
     float pos = v->pos, lp = v->lp, gain = v->gain;
     uint32_t i = 0;
@@ -1044,7 +1110,12 @@ static void ox_hq_mix(ox_pv_t *v, float *mix, uint32_t n)
             float a = v->pcm[j];
             float s = a + (pos - (float)ix) * (v->pcm[j + 1u] - a);
             lp += v->lpc * (s - lp);
-            mix[i++] += lp * gain;
+            if (v->env < 1.0f && v->stage == 1) {
+                v->env += v->att;
+                if (v->env > 1.0f) v->env = 1.0f;
+            }
+            v->trim += delta;
+            mix[i++] += lp * gain * v->env * v->trim;
             gain *= decay;
             pos += v->rate;
         } while (i < stop && pos < limit);
@@ -1085,8 +1156,12 @@ static uint32_t ox_samples(ox_t *o, uint32_t frames)
         float pos, lp, end;
         if (!v->stage || (!v->live && o->player_gain == 0.0f)) continue;
         if (v->live && !v->held && !o->pedal) v->stage = 2;
-        if (v->tone.body) { ox_tone_mix(v, mix, n); continue; }
-        if (v->tail) { ox_hq_mix(v, mix, n); continue; }
+        /* Follow the sounding instrument, never the current encoder selection.
+         * Ramp level changes across this batch, independent of the decay. */
+        float target = (float)(100 - ox_inputs[v->sound].cut) * 0.01f;
+        float delta = (target - v->trim) / (float)n;
+        if (v->tone.body) { ox_tone_mix(v, mix, n, delta); v->trim = target; continue; }
+        if (v->tail) { ox_hq_mix(v, mix, n, delta); v->trim = target; continue; }
         pos = v->pos;
         lp = v->lp;
         end = v->loop_e > 0.0f ? v->loop_e : (float)v->len;
@@ -1099,7 +1174,8 @@ static uint32_t ox_samples(ox_t *o, uint32_t frames)
                 float a = ox_dec[v->d[ix]], b = ox_dec[v->d[ix + 1u]];
                 float s = a + (pos - (float)ix) * (b - a);
                 lp += v->lpc * (s - lp);
-                mix[i] += lp * v->gain;
+                v->trim += delta;
+                mix[i] += lp * v->gain * v->trim;
                 pos += v->rate;
             }
             if (v->hold) v->hold -= n;
@@ -1118,8 +1194,9 @@ static uint32_t ox_samples(ox_t *o, uint32_t frames)
                 b = ox_dec[v->d[ix2]];
                 s = a + (pos - (float)ix) * (b - a);
                 lp += v->lpc * (s - lp);
-                if (v->env < 1.0f) { v->env += v->att; if (v->env > 1.0f) v->env = 1.0f; }
-                s = lp * v->gain * v->env;
+                if (v->env < 1.0f && v->stage == 1) { v->env += v->att; if (v->env > 1.0f) v->env = 1.0f; }
+                v->trim += delta;
+                s = lp * v->gain * v->env * v->trim;
                 pos += v->rate;
                 if (v->hold && v->stage == 1u && --v->hold == 0u) v->stage = 2;
                 if (v->stage == 2) {
@@ -1131,6 +1208,7 @@ static uint32_t ox_samples(ox_t *o, uint32_t frames)
         }
         v->pos = pos;
         v->lp = lp;
+        v->trim = target;
     }
     return n;
 }
@@ -1147,15 +1225,117 @@ static inline float ox_diffuse(ox_t *o, uint32_t j, uint32_t start, uint32_t len
     return y;
 }
 
+/* A second, playback-only head. Tap positions follow the original loop,
+ * without moving the writer, changing LIFE or advancing the composer's RNG.
+ * Fade through the untreated signal when changing personalities. */
+static void ox_character(ox_t *o, float pos, float *l, float *r)
+{
+    uint32_t c = o->playing_character;
+    float mix = o->character_mix;
+    if (c != o->character) {
+        if (mix > 0.0f) mix -= 1.0f / 1024.0f;
+        if (!mix) {
+            o->playing_character = o->character;
+            o->colour_lp[0] = o->colour_lp[1] = o->dust = 0.0f;
+        }
+    } else if (mix < 1.0f) mix += 1.0f / 1024.0f;
+    o->character_mix = mix;
+    if (!mix) return;
+
+    float a = *l, b = *r, lp = 1.0f;
+    float n = (float)o->N, head = o->reverse ? -pos : pos;
+    if (c == OX_BASINSKI) {
+        float u = pos * (7.0f / n);
+        float gap = ox_absf(u - (float)(uint32_t)u - 0.5f);
+        float open = (gap - 0.024f - 0.32f * o->f) * 32.0f;
+        if (open < 0.0f) open = 0.0f;
+        if (open > 1.0f) open = 1.0f;
+        a *= open; b *= open;
+        lp = 0.24f - 0.19f * o->f;
+    } else if (c == OX_HECKER) {
+        float drive = 4.0f + 6.0f * o->f;
+        a = ox_clip(drive * a) * 0.64f;
+        b = ox_clip(drive * b) * 0.64f;
+    } else if (c == OX_ENO || c == OX_CATHEDRAL) {
+        float send = c == OX_ENO ? 0.32f : 0.65f;
+        float x = ox_head(o, head + n * 0.177f + 7.0f * o->mod[0], 3);
+        float y = ox_head(o, head + n * 0.624f + 9.0f * o->mod[3], 3);
+        if (c == OX_CATHEDRAL) {
+            x = 0.6f * x + 0.4f * ox_head(o, head + n * 0.787f, 3);
+            y = 0.6f * y + 0.4f * ox_head(o, head + n * 0.342f, 3);
+        }
+        a += send * (x - a); b += send * (y - b);
+        lp = c == OX_ENO ? 0.35f : 0.16f;
+    } else if (c == OX_ARCHIVE) {
+        /* Use the existing noise stream, independent of wear and note timing. */
+        o->dust *= 0.84f;
+        if ((o->rng & 8191u) < 3u) o->dust = (float)(int32_t)o->rng * 5.0e-11f;
+        a += o->dust + 0.05f * o->noise_lp[0];
+        b += o->dust + 0.05f * o->noise_lp[1];
+        lp = 0.13f;
+    } else {
+        float wobble = c == OX_UNDERWATER ? 124.0f * o->mod[0] :
+                       c == OX_VHS ? 45.0f * o->mod[1] + 8.0f * o->mod[2] :
+                       8.0f * o->mod[0] + 2.8f * o->mod[2];
+        float x = ox_head(o, head + 192.0f + wobble * (o->dec == OX_DEC ? 1.0f : 0.5f), 3);
+        if (c == OX_WALKMAN) x = 0.76f * ox_sat(1.9f * x);
+        if (c == OX_VHS && o->mod[3] > 0.9f) x *= 1.0f - 8.0f * (o->mod[3] - 0.9f);
+        a = 0.15f * a + 0.85f * x;
+        b = 0.15f * b + 0.85f * x;
+        lp = c == OX_UNDERWATER ? 0.045f : c == OX_VHS ? 0.17f : 0.29f;
+    }
+    o->colour_lp[0] += lp * (a - o->colour_lp[0]);
+    o->colour_lp[1] += lp * (b - o->colour_lp[1]);
+    *l += mix * (o->colour_lp[0] - *l);
+    *r += mix * (o->colour_lp[1] - *r);
+}
+
+/* Smooth the four playback controls on the modulation clock. All four
+ * return to a true bypass; no new random draws or writes to the reel. */
+static void ox_mood_set(ox_t *o)
+{
+    int32_t target[4] = {o->nostalgia, o->remoteness, o->fragility, o->loneliness};
+    for (uint32_t j = 0; j < 4; j++) {
+        float delta = 0.01f * (float)target[j] - o->mood[j];
+        o->mood[j] += ox_absf(delta) < 0.0001f ? delta : 0.026f * delta;
+    }
+}
+
+static void ox_mood(ox_t *o, float pos, float *l, float *r)
+{
+    float warm = o->mood[0], far = o->mood[1], fragile = o->mood[2], alone = o->mood[3];
+    float a = *l, b = *r;
+    if (warm) {
+        float head = o->reverse ? -pos : pos;
+        float echo = ox_head(o, head + 0.83f * (float)o->N + 23.0f * o->mod[0], 3);
+        a += warm * 0.38f * (echo - a);
+        b += warm * 0.38f * (echo - b);
+    }
+    float side = 0.42f * far * (a - b);
+    float lp = (1.0f - 0.79f * warm) * (1.0f - 0.935f * far);
+    o->mood_lp[0] += lp * (a - side - o->mood_lp[0]);
+    o->mood_lp[1] += lp * (b + side - o->mood_lp[1]);
+    float gain = 1.0f - 0.63f * far;
+    if (fragile) {
+        float dip = 3.8f * (o->mod[2] + 0.7f * o->drift + 0.25f * o->mod[1] - 0.8f);
+        if (dip > 0.0f) gain *= 1.0f - fragile * (dip > 0.96f ? 0.96f : dip);
+    }
+    gain *= 1.0f - alone * (0.49f + 0.28f * o->mod[0] + 0.21f * o->mod[3]);
+    *l = o->mood_lp[0] * gain;
+    *r = o->mood_lp[1] * gain;
+}
+
 /* ------------------------------------------------------------------------------------------ render */
 static void ox_deck(ox_t *o, uint32_t n, float gr)
 {
     uint32_t i, k;
     float f, wk, wow_d, flut_d, offL, offR, tgt, peak = 0.0f;
     uint32_t mix_n = 0, mix_i = 0;
-    float vol = o->mute ? 0.0f : (float)o->volume * 0.01f * o->balance, pan = (float)o->pan * 0.01f;
-    float gl = vol * (pan > 0.0f ? 1.0f - pan : 1.0f);
-    float gright = vol * (pan < 0.0f ? 1.0f + pan : 1.0f);
+    float input_peak = 0.0f, playback_peak = 0.0f;
+    float bus = o->mute ? 0.0f : o->balance, pan = (float)o->pan * 0.01f;
+    float volume = (float)o->volume * 0.01f;
+    float gl = bus * (pan > 0.0f ? 1.0f - pan : 1.0f);
+    float gright = bus * (pan < 0.0f ? 1.0f + pan : 1.0f);
 
     float echo_target = 0.01f * (float)o->echo;
     float rate = ox_exp2(((float)o->pitch - 0.01f * (float)o->slip) / 12.0f);
@@ -1171,7 +1351,7 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
         o->dec_acc = 0.0f;
         o->dec_n = 0;
     }
-    if (o->auto_due && (!o->autoplay || o->freeze || o->age < (uint32_t)o->life * 60u * OX_FS)) o->auto_due = 0;
+    if (o->auto_due && (o->autoplay != OX_AUTO || o->freeze || o->age < (uint32_t)o->life * 60u * OX_FS)) o->auto_due = 0;
     if (!o->autoplay) {
         o->ev_next = o->ev_n;
         for (k = 0; k < OX_NV; k++)
@@ -1212,6 +1392,7 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
         if (o->state == OX_CAPTURE && o->motor && o->autoplay) {
             while (o->ev_next < o->ev_n && o->w * o->dec >= o->ev[o->ev_next].start) {
                 ox_ev_t *e = &o->ev[o->ev_next++];
+                if (!o->live_phrase) ox_remember(o, e->note, o->root, o->mode);
                 if (e->sound != OX_SND_PAD) ox_pv_on(o, e->sound, e->note, (float)e->vel * (1.0f / 127.0f), OX_SCORE_KEY, e->hold, 1.0f);
                 else ox_voice_on(o, e->note, e->gain, e->att, 0.99988f, e->hold, OX_SCORE_KEY);
             }
@@ -1252,10 +1433,16 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
         /* Keep the monitor live while stopped. Don't accumulate a stopped
          * chord into the first tape sample when the motor starts again. */
         if (o->motor && o->spd >= 0.05f) {
-            o->dec_acc += (o->state == OX_CAPTURE ? gen : 0.0f) + (record ? live : 0.0f);
+            float input = (o->state == OX_CAPTURE ? gen : 0.0f) + (record ? live : 0.0f);
+            if (ox_absf(input) > input_peak) input_peak = ox_absf(input);
+            o->dec_acc += input;
             o->dec_n++;
         }
-        if (!o->mod_n) { ox_modulate(o, 0); o->mod_n = 32u; }
+        if (!o->mod_n) {
+            ox_modulate(o, 0);
+            ox_mood_set(o);
+            o->mod_n = 32u;
+        }
         o->mod_n--;
         for (k = 0; k < 4u; k++) o->mod[k] += o->mod_step[k];
         if (!(o->drift_n++ & 1023u)) o->drift_t = ox_frand(o);
@@ -1319,6 +1506,8 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
             hl += o->grain_mix * (grain - hl);
             hr += o->grain_mix * (grain - hr);
         }
+        if ((o->character || o->character_mix) && o->state == OX_PLAY)
+            ox_character(o, wpos, &hl, &hr);
         if ((span || o->fragment_mix) && o->state == OX_PLAY) {
             float section = ox_fragment(o, o->last_span, start);
             if (span && o->fragment_mix < 1.0f) o->fragment_mix += 1.0f / 512.0f;
@@ -1326,6 +1515,8 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
             hl += o->fragment_mix * (section - hl);
             hr += o->fragment_mix * (section - hr);
         }
+        if (o->state == OX_PLAY && (o->mood[0] || o->mood[1] || o->mood[2] || o->mood[3]))
+            ox_mood(o, wpos, &hl, &hr);
         /* Print in place: use the original sample immediately ahead of the
          * write head. Delayed taps here would read the just-printed mix. */
         if (printing || o->direct_mix) {
@@ -1335,7 +1526,7 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
             hl += o->direct_mix * (direct - hl);
             hr += o->direct_mix * (direct - hr);
         }
-        if (o->N - o->w <= 128u && (o->seq_queued || o->auto_due)) {
+        if (o->N - o->w <= 128u && ox_replacing(o)) {
             float fade = ((float)o->N - wpos) * (1.0f / 128.0f);
             hl *= fade; hr *= fade; gen *= fade;
         }
@@ -1356,7 +1547,7 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
             if (printing) room.stamp[i] = o->reverse && o->w ? o->N - o->w : o->w;
             if (o->state == OX_PLAY && !o->freeze && !o->protected_tape) {
                 if (o->age < 60u * 60u * OX_FS) o->age += o->dec;
-                if (o->age >= o->life_frames && o->autoplay && !o->auto_due) o->auto_due = 1;
+                if (o->age >= o->life_frames && o->autoplay == OX_AUTO && !o->auto_due) o->auto_due = 1;
             }
             ox_tape_step(o, inp);
             if (!o->w && o->state == OX_CAPTURE) {
@@ -1372,13 +1563,13 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
         if (o->send) {
             float incoming = ox_absf(o->receive[o->send_pos ^ 256u]);
             o->duck_env += (incoming > o->duck_env ? 0.003f : 0.00008f) * (incoming - o->duck_env);
-            o->send[o->send_pos] = ox_sat((0.5f * tapesum + gen + live) * vol);
+            o->send[o->send_pos] = ox_sat((0.5f * tapesum * volume + gen + live) * bus);
             o->send_pos = (o->send_pos + 1u) & 511u;
         }
 
         /* after the tape: the dry monitor of what is being played, the hiss of a worn machine */
-        l = hl * 0.9f + gen * 0.45f + live * 0.8f;
-        r = hr * 0.9f + gen * 0.45f + live * 0.8f;
+        l = hl * 0.9f;
+        r = hr * 0.9f;
         nz = ox_frand(o);
         o->noise_lp[0] += 0.35f * (nz - o->noise_lp[0]);
         o->noise_lp[1] += 0.35f * (ox_frand(o) - o->noise_lp[1]);
@@ -1390,12 +1581,22 @@ static void ox_deck(ox_t *o, uint32_t n, float gr)
         }
 
         float duck = o->duck ? 1.0f / (1.0f + 0.1f * (float)o->duck * o->duck_env) : 1.0f;
-        o->gain_l += slew * (gl * duck - o->gain_l);
-        o->gain_r += slew * (gright * duck - o->gain_r);
-        room.bus[i][0] += l * o->gain_l;
-        room.bus[i][1] += r * o->gain_r;
+        o->gain_l += slew * (gl * volume * duck - o->gain_l);
+        o->gain_r += slew * (gright * volume * duck - o->gain_r);
+        o->monitor_l += slew * (gl * duck - o->monitor_l);
+        o->monitor_r += slew * (gright * duck - o->monitor_r);
+        float monitor = gen * 0.45f + live * 0.8f;
+        room.bus[i][0] += l * o->gain_l + monitor * o->monitor_l;
+        room.bus[i][1] += r * o->gain_r + monitor * o->monitor_r;
+        if (!(i & 3u)) {
+            float a = ox_absf(hl * o->gain_l), b = ox_absf(hr * o->gain_r);
+            if (a > playback_peak) playback_peak = a;
+            if (b > playback_peak) playback_peak = b;
+        }
     }
     o->live_peak = peak;
+    o->input_peak = input_peak;
+    o->playback_peak = playback_peak;
     ox_lights(o, n);
 }
 
@@ -1618,6 +1819,13 @@ static void ox_play_key(ox_t *o, uint32_t key, uint32_t vel, uint32_t harmony)
         return;
     }
     n = ox_chord_notes(key, harmony, notes);
+    if (o->motor && ox_recording(o) && !o->protected_tape) {
+        /* A played line replaces the generated suggestion. Keep just the
+         * fundamental of a chord, and start afresh on a later overdub lap. */
+        if (!o->live_phrase || o->live_phrase != o->pass + 1u) o->current.count = 0;
+        o->live_phrase = o->pass + 1u;
+        ox_remember(o, notes[0], 43u + (((harmony >> 6) & 15u) + 5u) % 12u, harmony >> 10);
+    }
     for (i = 0; i < n; i++) {
         float level = n == 1u ? 1.0f : (n == 4u ? 0.48f : 0.57f) * (i ? 0.87f : 1.0f);
         if (snd != OX_SND_PAD)

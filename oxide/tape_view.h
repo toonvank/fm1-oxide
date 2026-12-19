@@ -18,6 +18,7 @@ typedef struct {
 
 static tape_view_t view[2];
 static uint32_t peaks[2], levels[2];
+static float tape_peaks[2];
 
 /* RGB565 interpolation, amount in 32nds. */
 static uint16_t tint(uint16_t a, uint16_t b, uint32_t amount)
@@ -331,12 +332,23 @@ static void draw_reels(uint32_t elapsed)
 
 static void draw_transport(uint32_t now, uint32_t full)
 {
+    static int32_t heights[2];
+    static uint32_t deck;
     if (full) {
         for (uint32_t r = 1; r <= 28; r++)
             for (uint32_t y = 0; y <= r; y++)
                 widths[r][y] = (uint8_t)isqrt(r * r + r / 2u - y * y);
         invalidate_view = 1;
     }
+    if (full || deck != focus) {
+        deck = focus;
+        tape_peaks[0] = tape_peaks[1] = 0.0f;
+        heights[0] = heights[1] = -1;
+        H->text(0, 166, 20, 0, "IN", HOT, 1);
+        H->text(220, 166, 20, 0, "TP", ICE, 1);
+    }
+    if (OX.input_peak > tape_peaks[0]) tape_peaks[0] = OX.input_peak;
+    if (OX.playback_peak > tape_peaks[1]) tape_peaks[1] = OX.playback_peak;
     for (uint32_t i = 0; i < 2; i++) {
         uint32_t level = meter_peak[i];
         if (level > peaks[i]) peaks[i] = level;
@@ -347,6 +359,17 @@ static void draw_transport(uint32_t now, uint32_t full)
         last_strip = now;
     } else if (now - last_reels >= VIEW_MS) {
         draw_reels(now - last_reels);
+        /* Two narrow meters outside the reel canvas. Leave the stereo pair
+         * between the reels for the combined signal after the room. */
+        for (uint32_t i = 0; i < 2; i++) {
+            int32_t x = i ? 227 : 7;
+            int32_t h = (int32_t)isqrt((uint32_t)(1600.0f * (tape_peaks[i] > 1.0f ? 1.0f : tape_peaks[i])));
+            tape_peaks[i] *= 0.58f;
+            if (h == heights[i]) continue;
+            if (h < 40) H->fill(x, 125, 6, 40 - h, OX_RGB(43, 45, 50));
+            if (h) H->fill(x, 165 - h, 6, h, i ? ICE : HOT);
+            heights[i] = h;
+        }
         last_reels = now;
     }
 }

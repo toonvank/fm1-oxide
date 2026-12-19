@@ -19,6 +19,7 @@ static const scene_t scenes[] = {
     {{OX_SND_FELT, OX_SND_STRINGS, OX_SND_CELLO}, {OX_DECEMBER, OX_STILLNESS, OX_SOLITUDE},
      2, OX_FERRIC, OX_MIST, 39, 6, 66, 42, 24}
 };
+_Static_assert(sizeof scenes / sizeof scenes[0] == ENDLESS, "six Journey palettes before ENDLESS");
 
 static const char *const movement[] = {
     "OPENING", "ANSWER", "DRIFT", "PRINT I", "RETURN", "FALL", "PRINT II", "AFTERGLOW"
@@ -85,11 +86,115 @@ static void opening(uint32_t now)
     conduct(now, 0);
 }
 
+/* Endless changes one reel at a time. The listener gets a full interval
+ * with both parts playing, even when a long incoming lap takes longer than
+ * the clock setting. No automatic prints or simultaneous LIFE renewals. */
+static const char *const endless_name[] = {
+    "THEME", "ANSWER", "WANDER", "SUSPEND", "QUESTION", "MEMORY", "REFRAIN", "CODA"
+};
+static uint32_t endless_last, endless_left, palette;
+
+static int endless_paused(void)
+{
+    return !MASTER.motor || !decks[1].motor || MASTER.freeze || decks[1].freeze;
+}
+
+static void endless_layer(void)
+{
+    static const uint8_t score[] = {
+        OX_RECALL, OX_DIALOGUE, OX_ORIGINAL, OX_SUSPENSION,
+        OX_DIALOGUE, OX_RECALL, OX_RECALL, OX_SOLITUDE
+    };
+    static const uint8_t voice[] = {0, 1, 2, 1, 0, 2, 0, 1};
+    static const uint8_t length[] = {70, 70, 55, 80, 65, 50, 70, 75};
+    static const uint8_t density[] = {100, 80, 65, 35, 60, 45, 100, 25};
+    stage = (stage + 1u) & 7u;
+    if (!stage) {
+        /* Travel through the six instrument families, never repeating
+         * the previous one. Leave the audio thread's two RNGs alone. */
+        palette = chapter ? (palette + 1u + H->rand() % (ENDLESS - 1u)) % ENDLESS : 5u;
+        chapter++;
+    }
+    const scene_t *s = &scenes[palette];
+    ox_t *o = &decks[stage & 1u];
+    uint32_t seed = !stage && chapter == 1u, home = seed || stage == 6u;
+    uint32_t sound = s->voice[voice[stage]];
+    if (stage == 6u) sound = chapter & 1u ? OX_SND_PIANO : OX_SND_FELT;
+    o->voice = ox_available(o, sound) ? (int32_t)sound : OX_SND_TINES;
+    o->style = stage == 2u ? s->score[0] : score[stage];
+    o->loop10 = length[stage];
+    o->density = density[stage];
+    o->mutation = home ? 0 : 20 + (int32_t)(H->rand() % 36u);
+    o->tension = home ? 0 : stage == 2u ? 35 : 10;
+    /* A's refrain carries its original harmony. The middle of each
+     * chapter borrows a new mode over a common root, then resolves. */
+    o->tonic = home ? 0 : 1u + MASTER.root % 12u;
+    o->scale = home ? 0 : stage == 1u || stage == 7u ? (int32_t)MASTER.mode : s->scale;
+    o->life = 2 + interval / 2;
+    o->stock = s->stock;
+    o->pattern = s->pattern;
+    o->wear = s->wear;
+    o->ghost = stage == 2u || stage == 5u ? s->ghost / 2 : 0;
+    o->dissolve = stage == 3u || stage == 5u ? s->cloud : 0;
+    o->reverse = stage == 3u;
+    o->pitch = stage == 3u ? -12 : 0;
+    o->slip = stage & 1u ? 4 : 0;
+    o->echo = stage & 1u ? 46 : 20;
+    o->nostalgia = home ? 30 : stage == 5u ? 80 : 40;
+    o->remoteness = stage & 1u ? 30 : 10;
+    o->fragility = stage == 5u ? 50 : 0;
+    o->loneliness = stage == 7u ? 60 : 0;
+    o->lock = 0;
+    endless_left = (uint32_t)interval * 10000u;
+    /* Publish the cue last. Only the audio interrupt banks the theme,
+     * starts the new score and retires it at the end of the first lap. */
+    o->autoplay = seed ? OX_SEED : stage == 6u || !stage ? OX_REPRISE : OX_ONCE;
+    __asm__ volatile("" ::: "memory");
+    o->seq_queued = 1;
+}
+
+static void endless_tick(uint32_t now)
+{
+    uint32_t elapsed = now - endless_last;
+    endless_last = now;
+    if (endless_paused() || MASTER.seq_queued || decks[1].seq_queued ||
+        MASTER.state != OX_PLAY || decks[1].state != OX_PLAY) return;
+    if (elapsed < endless_left) endless_left -= elapsed;
+    else endless_layer();
+}
+
+static void start_endless(uint32_t now)
+{
+    solo = crossfade = 0;
+    MASTER.hold_room = 0;
+    MASTER.grit = 10;
+    MASTER.space = 64;
+    MASTER.tail = 20;
+    MASTER.shift = MASTER.smear = MASTER.distance = MASTER.resonance = 0;
+    for (uint32_t d = 0; d < 2; d++) {
+        ox_t *o = &decks[d];
+        o->seq_queued = o->auto_due = 0;
+        o->autoplay = o->state == OX_CAPTURE && o->autoplay ? OX_ONCE : OX_MANUAL;
+        o->freeze = o->frozen_rec = o->mute = o->erase = o->rec_on = 0;
+        o->motor = 1;
+        o->volume = d ? 82 : 94;
+        o->pan = d ? 20 : -16;
+        o->bleed = o->print = o->fragment = o->duck = 0;
+        o->character = OX_PLAIN;
+        o->fade_time = 10;
+    }
+    stage = 7;
+    endless_left = 0;
+    endless_last = now;
+    endless_tick(now);
+}
+
 static void start_journey(uint32_t now)
 {
     journey = 1;
     studio = chapter = 0;
-    opening(now);
+    if (profile == ENDLESS) start_endless(now);
+    else opening(now);
     popup(SCENE_NAME[profile], 0, 0);
 }
 
@@ -116,6 +221,7 @@ static void next_layer(uint32_t now)
 
 static void journey_tick(uint32_t now)
 {
+    if (profile == ENDLESS) { endless_tick(now); return; }
     ox_t *b = &decks[1];
     if ((int32_t)(now - deadline) < 0 || MASTER.seq_queued || b->seq_queued ||
         MASTER.state != OX_PLAY || b->state != OX_PLAY || !MASTER.motor || !b->motor ||

@@ -7,7 +7,7 @@
  *   KNOB1 LIFE   KNOB2 WEAR   KNOB3 DIRT   KNOB4 ROOM     SELECT loop length    ALGORITHM scale    PRESETS sound
  *   REC record on/off   PLAY tape start/stop   SEQ queue/cancel new tape   ARP auto play on/off   LFO freeze the wear
  *   SCL chord voicing   GLO key lights   GLO + ALGORITHM tonic   GLO + ROOM tail   GLO + SELECT echo
- *   GLO + LIFE stock   GLO + WEAR pattern   GLO + DIRT wear curve
+ *   GLO + LIFE stock   GLO + WEAR pattern   GLO + DIRT wear curve   GLO + PRESETS input level
  *   EDIT lock phrase   FX reverse playback   ENV sustain pedal   SAVE keep the settings
  * The screen shows two reels that turn with the tape, the tape band with its holes going past the head, and the
  * whole tape drawn as a strip: the disintegration, as it is. */
@@ -48,16 +48,22 @@ typedef struct {
     int8_t controls[2][13];
     int8_t crossfade, texture, ambience, profile, interval;
     int8_t space_fx[4], fade[2];
+    uint8_t mood_tag, warmth[2];                /* v1.2 trailing alignment */
+    int8_t input[OX_SOUNDS][5];                 /* cut, tone, attack, release, cents */
+    uint8_t character[2];
+    uint8_t fragility[2];                       /* former tail padding */
 } dual_settings_t;
+#define MOOD_TAG 0xD7u
 #define DUAL_BYTES __builtin_offsetof(dual_settings_t, controls)
-_Static_assert(DUAL_BYTES == 84 && sizeof(dual_settings_t) <= 240, "settings layout");
+#define V12_BYTES __builtin_offsetof(dual_settings_t, input)
+_Static_assert(DUAL_BYTES == 84 && V12_BYTES == 124 && sizeof(dual_settings_t) <= 240, "settings layout");
 
 /* The main loop delivers key, CC and button events. Only the
  * interrupt may touch voice slots, including the ones shared with AUTO.
  * Single producer, single consumer on the same core. Publish data before
  * the write index. On overflow release all live keys at the next block. */
 #define KEY_QUEUE 64u
-enum { KEY_PEDAL = 128, KEY_PANIC };
+enum { KEY_PEDAL = 128, KEY_PANIC, KEY_SKIP };
 static volatile uint32_t events[KEY_QUEUE], write_idx, read_idx, overflow;
 static volatile uint32_t pedal_down;
 
@@ -87,6 +93,7 @@ static void drain_events(void)
     while (read_idx != write_idx) {
         uint32_t e = events[read_idx % KEY_QUEUE], key = e & 255u, v = (e >> 8) & 255u;
         read_idx++;
+        if (key == KEY_SKIP) continue;
         if (key == KEY_PANIC) { panic(&decks[0]); panic(&decks[1]); }
         else if (key == KEY_PEDAL) decks[0].pedal = decks[1].pedal = v;
         else if (v) ox_play_key(&decks[e >> 31], key, v, (e >> 16) & 0x7fffu);
@@ -111,9 +118,13 @@ static const char *const SOUND_NAME[OX_SOUNDS] = {
 };
 static const char *const STYLE_NAME[OX_STYLES] = {
     "ORIGINAL", "SOLITUDE", "MEMORY", "CANON", "PROCESSION", "SUSPENSION",
-    "STARS", "FLOOD", "FRACTURE", "STILLNESS", "DECEMBER"
+    "STARS", "FLOOD", "FRACTURE", "STILLNESS", "DECEMBER", "RECALL", "DIALOGUE"
 };
-static const char *const SCENE_NAME[] = {"BASINSKI", "HECKER", "ENO", "CATHEDRAL", "ABANDONED", "WINTER"};
+enum { ENDLESS = 6 };
+static const char *const SCENE_NAME[] = {"BASINSKI", "HECKER", "ENO", "CATHEDRAL", "ABANDONED", "WINTER", "ENDLESS"};
+static const char *const CHARACTER_NAME[OX_CHARACTERS] = {
+    "PLAIN", "BASINSKI", "HECKER", "ENO", "CATHEDRAL", "VHS", "WALKMAN", "ARCHIVE", "UNDERWATER"
+};
 static const char *const TEXTURE_NAME[] = {"RAIN", "WIND", "VINYL", "HUM", "HISS", "FIRE"};
 
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -144,9 +155,13 @@ static void load_banks(ox_t *o)
 static volatile uint32_t loading;                /* main loop owns the selected tape during USB */
 static uint32_t clip_size, clip_at, clip_dec;
 static uint32_t export_token, export_until, export_at;
+enum { SINGLE_TAPE, SESSION_READ, SESSION_WRITE };
+static volatile uint32_t session_mode;
+static void end_session(void);
 enum { RUNNING, FADE_OUT, PRINTING, WET_LAP, WET_DONE };
-enum { DRY, WET, MIRROR, JOURNEY };
+enum { DRY, WET, MIRROR, JOURNEY, CLEAR_TAPE };
 static volatile uint32_t bounce;
+static volatile uint32_t resetting, stop_after_print;
 static uint32_t arm_until, armed, destination;
 static uint32_t journey, stage, deadline, chapter;
 static volatile uint32_t remaining;
@@ -184,6 +199,7 @@ static void background(uint32_t n)
 {
     static uint32_t seed = 0x38694dfu;
     static float air, low, pulse, phase, slow, gain;
+    if (!n) { gain = 0.0f; return; }
     float target = (float)ambience * 0.00055f;
     if (!target && gain < 0.000001f) return;
     for (uint32_t i = 0; i < n; i++) {
@@ -211,6 +227,7 @@ static void background(uint32_t n)
 
 void oxide_render(int32_t *out, uint32_t n)
 {
+    if (resetting || session_mode == SESSION_WRITE) return; /* platform supplies silence */
     if (bounce != PRINTING) drain_events();
     while (n) {
         uint32_t size = n > 256u ? 256u : n;
@@ -241,6 +258,9 @@ void oxide_render(int32_t *out, uint32_t n)
             }
         }
         ox_master(&MASTER, out, size);
+        if (bounce == WET_LAP) capture_return(out, size);
+        if (stop_after_print)
+            for (uint32_t i = 0; i < size * 2u; i++) out[i] = 0;
         uint32_t left = 0, right = 0;
         for (uint32_t i = 0; i < size; i += 4u) {
             int32_t l = out[2u * i], r = out[2u * i + 1u];
@@ -251,7 +271,6 @@ void oxide_render(int32_t *out, uint32_t n)
         }
         meter_peak[0] = left;
         meter_peak[1] = right;
-        if (bounce == WET_LAP) capture_return(out, size);
         n -= size;
         out += size * 2u;
     }
@@ -259,7 +278,7 @@ void oxide_render(int32_t *out, uint32_t n)
 
 void oxide_note(uint32_t key, uint32_t vel)
 {
-    if (key < 128u && vel < 128u && (!vel || (!loading && !bounce))) enqueue(key, vel);
+    if (key < 128u && vel < 128u && (!vel || (!loading && !bounce && session_mode != SESSION_WRITE))) enqueue(key, vel);
 }
 
 static void set_pedal(uint32_t down)
@@ -319,13 +338,10 @@ static int read_tape(const uint8_t *p, uint32_t n, uint8_t *reply, uint32_t *len
     uint32_t token = ox_u32(p + 1);
     if (!token || (export_token && export_token != token)) return 8;
     if (p[0] == 'X' && n == 5u) {
-        if (export_token) {
-            OX.protected_tape = 0;
-            export_token = 0;
-        }
+        if (export_token) end_session();
         return 0;
     }
-    if (p[0] != 'R' || n != 9u || loading || bounce || journey) return 8;
+    if (p[0] != 'R' || n != 9u || loading || bounce || journey || session_mode) return 8;
     uint32_t offset = ox_u32(p + 5);
     if (!export_token) {
         if (offset || !OX.recorded || OX.state != OX_PLAY || OX.seq_queued || OX.auto_due) return 9;
@@ -355,10 +371,18 @@ static int read_tape(const uint8_t *p, uint32_t n, uint8_t *reply, uint32_t *len
 int oxide_data(const uint8_t *p, uint32_t n)
 {
     if (bounce || export_token || journey || !n || n > OX_DATA_MAX) return 1;
-    if (p[0] == OX_FILE_BEGIN && n == 9u) {
+    if (p[0] == OX_FILE_BEGIN && (n == 9u || n == 10u)) {
         uint32_t size = ox_u32(p + 1), format = ox_u32(p + 5);
         if (format != 0x3154584fu && format != 0x3254584fu) return 2;
         if ((size & 1u) || size < 2u * (OX_FS / OX_DEC) || size > 2u * OX_TAPE_MAX) return 3;
+        /* Optional destination is part of the CRC-protected BEGIN. Reject a
+         * change mid-transfer; the previous deck may already be half written. */
+        if (n == 10u) {
+            if (p[9] != 'A' && p[9] != 'B') return 1;
+            uint32_t d = p[9] == 'B';
+            if (loading && focus != d) return 8;
+            focus = d;
+        }
         arm_until = 0;
         clip_size = size;
         clip_dec = format == 0x3154584fu ? OX_DEC : 2u * OX_DEC;
@@ -398,7 +422,7 @@ static settings_t deck_settings(const ox_t *o)
     settings_t s;
     s.magic = SET_MAGIC;
     s.life = o->life; s.loop10 = o->loop10; s.wear = o->wear; s.grit = MASTER.grit; s.space = MASTER.space; s.scale = o->scale;
-    s.voice = o->voice; s.autoplay = o->autoplay;
+    s.voice = o->voice; s.autoplay = o->autoplay == OX_AUTO;
     s.stock = o->stock; s.pattern = o->pattern; s.curve = o->curve;
     s.rec_echo = (uint8_t)(o->rec_on | ((100u - (uint32_t)o->echo) << 1));
     s.chord = (uint8_t)o->chord; s.tonic = (uint8_t)o->tonic;
@@ -406,7 +430,7 @@ static settings_t deck_settings(const ox_t *o)
     return s;
 }
 
-/* SELECT browses five pages. Both SAVE and the editor use the same ranges. */
+/* Both SAVE and the editor use the same ranges. */
 typedef struct {
     const char *label;
     volatile int32_t *value;
@@ -414,8 +438,26 @@ typedef struct {
     const char *const *names;
 } control_t;
 
+static control_t input_control(uint32_t sound, uint32_t i)
+{
+    ox_input_t *v = &ox_inputs[sound];
+    const control_t controls[] = {
+        {"TONE", &v->tone, -100, 100, 5}, {"ATTACK", &v->attack, 0, 100, 5},
+        {"RELEASE", &v->release, -100, 100, 5}, {"CENTS", &v->cents, -50, 50, 1}
+    };
+    return controls[i];
+}
+
 static control_t control(ox_t *o, uint32_t i)
 {
+    if (i >= 24u) {
+        const control_t mood[] = {
+            {"NOSTALGIA", &o->nostalgia, 0, 100, 10}, {"DISTANCE", &o->remoteness, 0, 100, 10},
+            {"FRAGILITY", &o->fragility, 0, 100, 10}, {"LONELINESS", &o->loneliness, 0, 100, 10}
+        };
+        return mood[i - 24u];
+    }
+    if (i >= 20u) return input_control((uint32_t)o->voice, i - 20u);
     const control_t controls[] = {
         {"PITCH", &o->pitch, -24, 0, 1}, {"WOW", &o->wow, 0, 100, 2},
         {"FLUTTER", &o->flutter, 0, 100, 2}, {"SLIP", &o->slip, 0, 100, 1},
@@ -439,20 +481,35 @@ static char *value_text(char *p, control_t c)
     return putu(p, (uint32_t)v);
 }
 
-static void save_settings(void)
+static dual_settings_t snapshot_settings(void)
 {
     dual_settings_t s = {.a = {.magic = 0}};
     s.a = deck_settings(&decks[0]);
     s.b = deck_settings(&decks[1]);
+    /* Two 0..10 values per byte, preserving the OXS1 settings offsets. */
+    s.mood_tag = MOOD_TAG;
     for (uint32_t d = 0; d < 2; d++) {
+        s.warmth[d] = (uint8_t)(decks[d].nostalgia / 10 | (decks[d].remoteness / 10 << 4));
+        s.fragility[d] = (uint8_t)(decks[d].fragility / 10 | (decks[d].loneliness / 10 << 4));
         s.level[d] = (uint8_t)decks[d].volume;
         s.pan[d] = (int8_t)decks[d].pan;
         s.fade[d] = (int8_t)decks[d].fade_time;
+        s.character[d] = (uint8_t)decks[d].character;
         for (uint32_t i = 0; i < 13; i++) s.controls[d][i] = (int8_t)*control(&decks[d], i).value;
     }
     s.crossfade = (int8_t)crossfade; s.texture = (int8_t)texture; s.ambience = (int8_t)ambience;
     s.profile = (int8_t)profile; s.interval = (int8_t)interval;
     for (uint32_t i = 0; i < 4; i++) s.space_fx[i] = (int8_t)*control(&MASTER, i + 16u).value;
+    for (uint32_t j = 0; j < OX_SOUNDS; j++) {
+        s.input[j][0] = (int8_t)ox_inputs[j].cut;
+        for (uint32_t i = 0; i < 4; i++) s.input[j][i + 1u] = (int8_t)*input_control(j, i).value;
+    }
+    return s;
+}
+
+static void save_settings(void)
+{
+    dual_settings_t s = snapshot_settings();
     H->save(&s, sizeof s);
 }
 
@@ -531,6 +588,75 @@ static void start_wet(uint32_t d)
 
 #include "journey.h"
 
+/* The panel and the audio interrupt share one core. Keep the large delay
+ * clears off the interrupt stack and out of its buffer deadline. */
+static void stop_all(void)
+{
+    journey = arm_until = 0;
+    if (bounce) {
+        stop_after_print = 1;
+        popup("FINISHING MUTED", 0, 0);
+        return;
+    }
+    resetting = 1;
+    __asm__ volatile("" ::: "memory");
+    read_idx = write_idx;
+    overflow = pedal_down = MASTER.hold_room = ambience = 0;
+    background(0);
+    for (uint32_t d = 0; d < 2; d++) {
+        ox_t *o = &decks[d];
+        o->motor = o->autoplay = o->seq_queued = o->auto_due = o->pedal = o->erase = 0;
+        o->spd = o->player_gain = o->erase_mix = o->dec_acc = o->follow = 0.0f;
+        o->dec_n = o->key_lights = o->ev_next = o->ev_n = 0;
+        o->live_peak = o->input_peak = o->playback_peak = 0.0f;
+        for (uint32_t i = 0; i < OX_NPV; i++) o->pv[i].stage = 0;
+        for (uint32_t i = 0; i < OX_NV; i++) o->v[i].stage = 0;
+        for (uint32_t i = 0; i < OX_KEYS; i++) o->pulse[i] = 0;
+        MASTER.crush_hold[d] = MASTER.far_lp[d] = 0.0f;
+        meter_peak[d] = 0;
+    }
+    for (uint32_t i = 0; i < OX_NR; i++) MASTER.rv_lp[i] = 0.0f;
+    __builtin_memset(&room, 0, sizeof room);
+    __builtin_memset(&halo, 0, sizeof halo);
+    __builtin_memset(octave_delay, 0, sizeof octave_delay);
+    stop_after_print = 0;
+    __asm__ volatile("" ::: "memory");
+    resetting = 0;
+    popup("ALL STOPPED", 0, 0);
+}
+
+static void request_clear(void)
+{
+    uint32_t now = H->ms();
+    if (journey) { popup("STOP JOURNEY", 0, 0); return; }
+    if (!arm_until || armed != CLEAR_TAPE || (int32_t)(arm_until - now) <= 0) {
+        armed = CLEAR_TAPE;
+        arm_until = now + 4000u;
+        popup(focus ? "CLEAR B?" : "CLEAR A?", 0, 0);
+        pop_until = arm_until;
+        return;
+    }
+    arm_until = 0;
+    /* As during import, only this deck leaves the render loop. Cancel its
+     * queued strikes but keep note-offs, pedal and the other deck running.
+     * The interrupt may consume these slots, but only the panel reuses them. */
+    loading = 1;
+    __asm__ volatile("" ::: "memory");
+    for (uint32_t i = read_idx; i != write_idx; i++) {
+        uint32_t e = events[i % KEY_QUEUE];
+        if ((e >> 31) == focus && (e & 255u) < 128u && (e & 0xff00u))
+            events[i % KEY_QUEUE] = KEY_SKIP;
+    }
+    ox_import(&OX, 0, OX_DEC);
+    OX.bleed = 0;
+    OX.rec_on = 1;
+    OX.pedal = pedal_down;
+    invalidate_view = 1;
+    __asm__ volatile("" ::: "memory");
+    loading = 0;
+    popup(focus ? "B READY" : "A READY", 0, 0);
+}
+
 static void request_bounce(uint32_t action)
 {
     uint32_t now = H->ms();
@@ -600,13 +726,19 @@ void oxide_ui(uint32_t ev, int32_t arg)
 {
     uint32_t kind = ev & ~0xffu, id = ev & 0xffu;
     if (kind == OX_BTN_UP && (id == BTN_LFO || id == BTN_HOME)) decks[0].erase = decks[1].erase = 0;
+    if (usb_hint && kind == OX_BTN_DOWN && id == BTN_ARP) { stop_all(); return; }
     if (bounce || export_token) {
+        if (session_mode && kind == OX_BTN_DOWN && id == BTN_SEQ) {
+            end_session();
+            popup("USB CANCELLED", 0, 0);
+        }
         if (kind == OX_BTN_UP && id == BTN_GLO) glo = 0;
-        if (kind == OX_BTN_UP && id == BTN_HOME) usb_hint = 0;
+        if (id == BTN_HOME) usb_hint = kind == OX_BTN_DOWN;
         return;
     }
     if (kind == OX_TURN || (kind == OX_BTN_DOWN && id != BTN_GLO && id != BTN_HOME &&
-        !(glo && (id == BTN_REC || id == BTN_ARP)) && !(usb_hint && (id == BTN_REC || id == BTN_FX)))) arm_until = 0;
+        !(glo && (id == BTN_REC || id == BTN_ARP)) &&
+        !(usb_hint && (id == BTN_REC || id == BTN_FX || id == BTN_ENV)))) arm_until = 0;
     if (id == BTN_HOME && (kind == OX_BTN_DOWN || kind == OX_BTN_UP)) {
         usb_hint = kind == OX_BTN_DOWN;
         if (usb_hint) pop_until = H->ms();
@@ -629,7 +761,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
         arg = clampi(arg, -100, 100);
         if (usb_hint && id == ENC_ALGORITHM) {
             if (journey) { popup("STOP JOURNEY", 0, 0); return; }
-            profile = clampi(profile + arg, 0, 5);
+            profile = clampi(profile + arg, 0, ENDLESS);
             popup(SCENE_NAME[profile], 0, 0);
             return;
         }
@@ -658,7 +790,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
         }
         if (studio && !glo && !usb_hint) {
             if (id == ENC_SELECT) {
-                page = (uint32_t)clampi((int32_t)page + arg, 0, 4);
+                page = (uint32_t)clampi((int32_t)page + arg, 0, 6);
                 pop_until = H->ms();
                 return;
             }
@@ -678,6 +810,12 @@ void oxide_ui(uint32_t ev, int32_t arg)
         if (usb_hint && id == ENC_PRESETS) {
             OX.pan = clampi(OX.pan + 5 * arg, -100, 100);
             popup(OX.pan < 0 ? "PAN L" : OX.pan ? "PAN R" : "CENTER", (uint32_t)(OX.pan < 0 ? -OX.pan : OX.pan), OX.pan != 0);
+            return;
+        }
+        if (glo && id == ENC_PRESETS) {
+            ox_input_t *v = &ox_inputs[OX.voice];
+            v->cut = clampi(v->cut - 5 * arg, 0, 100);
+            popup(SOUND_NAME[OX.voice], (uint32_t)(100 - v->cut), 1);
             return;
         }
         if (glo && id == ENC_KNOB1) {
@@ -742,12 +880,19 @@ void oxide_ui(uint32_t ev, int32_t arg)
                 arg -= step;
             }
             OX.voice = selected;
-            popup(SOUND_NAME[selected], 0, 0);
+            int32_t cut = ox_inputs[selected].cut;
+            popup(SOUND_NAME[selected], (uint32_t)(100 - cut), cut != 0);
             break;
         }
         default: break;
         }
     } else if (kind == OX_BTN_DOWN) {
+        if (usb_hint && id == BTN_ENV) { request_clear(); return; }
+        if (usb_hint && (id == BTN_EDIT || id == BTN_SEL)) {
+            OX.character = id == BTN_SEL ? OX_PLAIN : (OX.character + 1u) % OX_CHARACTERS;
+            popup(CHARACTER_NAME[OX.character], 0, 0);
+            return;
+        }
         if (usb_hint && id == BTN_REC) { request_bounce(WET); return; }
         if (usb_hint && id == BTN_FX) { request_bounce(MIRROR); return; }
         if (usb_hint && id == BTN_SEQ) {
@@ -794,7 +939,13 @@ void oxide_ui(uint32_t ev, int32_t arg)
             request_bounce(DRY);
             return;
         }
-        if (journey && (id == BTN_ARP || id == BTN_SEQ)) stop_journey();
+        if (journey && (id == BTN_ARP || id == BTN_SEQ)) {
+            uint32_t cancel = id == BTN_SEQ && (OX.seq_queued || OTHER.seq_queued);
+            stop_journey();
+            /* Don't immediately re-arm the replacement we just cancelled. */
+            if (cancel) { popup("SEQ CANCELLED", 0, 0); return; }
+            if (id == BTN_ARP && profile == ENDLESS) return;
+        }
         switch (id) {
         case BTN_SEL: OX.chord = (OX.chord + 1u) % 4u; popup(CHORD_NAME[OX.chord], 0, 0); break;
         case BTN_GLO: glo = 1; popup("PLAY A/B REC MIX", 0, 0); break;
@@ -820,8 +971,8 @@ static int same(const char *a, const char *b) { while (*a && *a == *b) { a++; b+
 static void copy(char *d, const char *s, uint32_t n) { uint32_t k = 0; while (s[k] && k + 1u < n) { d[k] = s[k]; k++; } d[k] = 0; }
 
 static uint32_t last_reels, last_strip, last_pop_kind, last_hot;
-static char shown[7][40];
-static uint16_t shown_colour[7];
+static char shown[14][40];
+static uint16_t shown_colour[14];
 static uint32_t led_cache = 0xFFFFFFFFu;
 
 static uint32_t isqrt(uint32_t n)
@@ -870,15 +1021,22 @@ void oxide_draw(uint32_t full)
     uint32_t now = H->ms(), i, hot, queued;
     uint16_t soft = OX_RGB(183, 188, 198), amber = OX_RGB(255, 182, 90);
     uint16_t ice = OX_RGB(108, 216, 224), red = OX_RGB(255, 104, 78);
-    if (bounce == PRINTING || bounce == WET_DONE) finish_bounce();
+    if (bounce == PRINTING || bounce == WET_DONE) {
+        finish_bounce();
+        if (stop_after_print) stop_all();
+    }
     if (export_token && (int32_t)(now - export_until) >= 0) {
-        OX.protected_tape = 0;
-        export_token = 0;
+        end_session();
         popup("USB TIMEOUT", 0, 0);
     }
     if (journey && !bounce && !loading && !arm_until) journey_tick(now);
     if (arm_until && (int32_t)(arm_until - now) <= 0) arm_until = 0;
-    static uint32_t previous_focus;
+    static uint32_t previous_focus, previous_help;
+    uint32_t help = usb_hint && !loading && !arm_until && !bounce && !export_token;
+    if (previous_help != help) {
+        previous_help = help;
+        full = 1;
+    }
     if (previous_focus != focus) {
         previous_focus = focus;
         last_strip = last_reels = now - 150u;
@@ -889,7 +1047,7 @@ void oxide_draw(uint32_t full)
     hot = OX.motor && ox_recording(&OX) && now - last_hot < 90u && last_hot;
     if (full) {
         H->fill(0, OX_TOP, 240, 240 - OX_TOP, 0);
-        for (i = 0; i < 7u; i++) shown[i][0] = 1;
+        for (i = 0; i < 14u; i++) shown[i][0] = 1;
         last_pop_kind = led_cache = 0xFFFFFFFFu;
     }
     /* The platform draws the top line. */
@@ -910,7 +1068,7 @@ void oxide_draw(uint32_t full)
             H->text(0, 26, 144, 1, name, amber, 0);
         }
         p = puts_(b, ox_recording(&OX) ? "REC " : "");
-        *puts_(p, OX.autoplay ? "AUTO" : "MANUAL") = 0;
+        *puts_(p, OX.autoplay || (journey && profile == ENDLESS) ? "AUTO" : "MANUAL") = 0;
         if (!same(shown[5], b) || shown_colour[5] != mode_col) {
             copy(shown[5], b, sizeof shown[5]);
             shown_colour[5] = mode_col;
@@ -928,16 +1086,25 @@ void oxide_draw(uint32_t full)
         }
     }
 
-    if (!loading) draw_transport(now, full);
-
     queued = OX.seq_queued;
-    if (usb_hint && !loading && !arm_until && !bounce) {
-        line(0, 186, focus ? "B  SELECT LEVEL  PRESETS PAN" : "A  SELECT LEVEL  PRESETS PAN", amber);
-        p = puts_(puts_(b, "ALGO "), SCENE_NAME[profile]);
-        *puts_(putu(puts_(p, "  K1 "), (uint32_t)interval * 10u), "S") = 0;
-        line(1, 204, b, soft);
-        line(2, 222, "USB A/B  REC WET  FX COPY", ice);
-    } else draw_info(queued);
+    if (help) {
+        line(7, 59, focus ? "USB TO B   GLO + PLAY: A/B" : "USB TO A   GLO + PLAY: A/B", ice);
+        line(8, 77, "SELECT: LEVEL   PRESETS: PAN", soft);
+        line(9, 95, "PLAY: MUTE      SEQ: SOLO", soft);
+        *puts_(puts_(b, "EDIT: CYCLE  /  "), CHARACTER_NAME[OX.character]) = 0;
+        line(10, 113, b, amber);
+        line(11, 131, "SCL: PLAIN   LFO: ERASE", soft);
+        line(12, 149, "REC X2: WET MIX   FX X2: COPY", soft);
+        p = puts_(puts_(b, "ALGO: "), SCENE_NAME[profile]);
+        *puts_(putu(puts_(p, "  K1: "), (uint32_t)interval * 10u), "S") = 0;
+        line(13, 167, b, soft);
+        line(0, 186, "GLO + PRESETS: INPUT LEVEL", ice);
+        line(1, 204, focus ? "ENV TWICE: CLEAR B" : "ENV TWICE: CLEAR A", red);
+        line(2, 222, "ARP: STOP ALL", red);
+    } else {
+        if (!loading) draw_transport(now, full);
+        draw_info(queued);
+    }
     draw_leds(queued, hot);
 }
 
@@ -956,8 +1123,10 @@ static void draw_info(uint32_t queued)
     }
     if (arm_until) {
         const char *const confirm[] = {"GLO + REC AGAIN TO BOUNCE", "HOME + REC AGAIN TO PRINT",
-                                       "HOME + FX AGAIN TO COPY", "GLO + ARP AGAIN TO START"};
+                                       "HOME + FX AGAIN TO COPY", "GLO + ARP AGAIN TO START",
+                                       "HOME + ENV AGAIN TO CLEAR"};
         line(0, 186, armed == JOURNEY ? "REPLACES BOTH TAPES" :
+             armed == CLEAR_TAPE ? (focus ? "ERASE TAPE B ONLY" : "ERASE TAPE A ONLY") :
              armed == MIRROR ? (focus ? "OVERWRITE A" : "OVERWRITE B") :
              focus ? "KEEP B LENGTH / CLEAR A" : "KEEP A LENGTH / CLEAR B", red);
         line(1, 204, confirm[armed], amber);
@@ -965,6 +1134,14 @@ static void draw_info(uint32_t queued)
         return;
     }
     if (export_token) {
+        if (session_mode) {
+            *puts_(putu(puts_(b, session_mode == SESSION_READ ? "A+B SAVE " : "A+B LOAD "),
+                         export_at * 100u / clip_size), "%") = 0;
+            line(0, 186, b, amber);
+            line(1, 204, session_mode == SESSION_READ ? "WEAR PAUSED" : "RESTORING TAPES", ice);
+            line(2, 222, "SEQ TO CANCEL", soft);
+            return;
+        }
         *puts_(putu(puts_(b, "USB SAVE "), export_at * 50u / OX.N), "%") = 0;
         line(0, 186, b, amber);
         line(1, 204, focus ? "READING TAPE B" : "READING TAPE A", ice);
@@ -972,8 +1149,11 @@ static void draw_info(uint32_t queued)
         return;
     }
     if (studio && !loading && !glo) {
-        const char *const pages[] = {"1 MOTOR", "2 OXIDE", "3 SCORE", "4 MIX", "5 SPACE"};
-        *puts_(puts_(b, pages[page]), "   SELECT PAGE") = 0;
+        const char *const pages[] = {"1 MOTOR", "2 OXIDE", "3 SCORE", "4 MIX", "5 SPACE", "6 INPUT", "7 FEEL"};
+        if (page == 5) {
+            p = puts_(puts_(b, "6 INPUT  "), SOUND_NAME[OX.voice]);
+            *putu(puts_(p, "  "), (uint32_t)(100 - ox_inputs[OX.voice].cut)) = 0;
+        } else *puts_(puts_(b, pages[page]), "   SELECT PAGE") = 0;
         line(0, 186, b, amber);
         for (uint32_t j = 0; j < 2; j++) {
             p = b;
@@ -989,7 +1169,7 @@ static void draw_info(uint32_t queued)
         return;
     }
     if (loading) {
-        p = putu(puts_(p, "USB LOAD "), clip_at * 100u / clip_size);
+        p = putu(puts_(p, focus ? "USB TO B " : "USB TO A "), clip_at * 100u / clip_size);
         p = puts_(p, "%  SEQ ABORT");
     }
     else if (queued) p = puts_(p, OX.motor ? "NEW TAPE AT END  SEQ CANCEL" : "STOPPED  NEW TAPE  SEQ CANCEL");
@@ -1017,6 +1197,17 @@ static void draw_info(uint32_t queued)
         p = puts_(b, STOCK_NAME[OX.stock]);
         p = puts_(puts_(p, "  "), PATTERN_NAME[OX.pattern]);
         p = puts_(puts_(p, "  "), CURVE_NAME[OX.curve]);
+    } else if (journey && profile == ENDLESS) {
+        p = putu(puts_(b, "ENDLESS "), chapter);
+        if (endless_paused()) p = puts_(p, "  PAUSED");
+        else if (!chapter) p = puts_(p, "  FIRST LAP");
+        else {
+            p = puts_(p, stage & 1u ? " B " : " A ");
+            p = puts_(p, endless_name[stage]);
+            if (decks[stage & 1u].seq_queued) p = puts_(p, " NEXT");
+            else if (decks[stage & 1u].state == OX_PLAY)
+                p = puts_(putu(puts_(p, " "), (endless_left + 999u) / 1000u), "S");
+        }
     } else if (journey) {
         p = puts_(puts_(b, SCENE_NAME[profile]), "  ");
         p = puts_(p, movement[stage]);
@@ -1026,7 +1217,8 @@ static void draw_info(uint32_t queued)
         if (solo) p = puts_(p, solo == 1 ? "SOLO A" : "SOLO B");
         else if (OX.mute) p = puts_(p, "MUTE");
         else p = putu(puts_(p, "VOL "), (uint32_t)OX.volume);
-        if (MASTER.hold_room) p = puts_(p, " HOLD");
+        if (OX.character) p = puts_(puts_(p, " "), CHARACTER_NAME[OX.character]);
+        else if (MASTER.hold_room) p = puts_(p, " HOLD");
         else if (OX.pitch) p = putu(puts_(p, " ST -"), (uint32_t)-OX.pitch);
         else p = putu(puts_(p, " WEAR "), (uint32_t)OX.wear);
         p = puts_(p, focus ? "  A:" : "  B:");
@@ -1039,7 +1231,9 @@ static void draw_info(uint32_t queued)
 static void draw_leds(uint32_t queued, uint32_t hot)
 {
     uint32_t leds;
-    leds = (hot ? 1u : ox_recording(&OX) ? 2u : 0u) | (OX.motor ? 4u : 0u) | (pedal_down ? 8u : 0u) | (OX.autoplay ? 16u : 0u) | (OX.freeze ? 32u : 0u) | (OX.reverse ? 64u : 0u) | (OX.lock ? 128u : 0u) | (OX.chord ? 256u : 0u) | (lights_off << 9) | (queued << 10);
+    uint32_t automatic = OX.autoplay || (journey && profile == ENDLESS);
+    if (journey && profile == ENDLESS) queued |= OTHER.seq_queued;
+    leds = (hot ? 1u : ox_recording(&OX) ? 2u : 0u) | (OX.motor ? 4u : 0u) | (pedal_down ? 8u : 0u) | (automatic ? 16u : 0u) | (OX.freeze ? 32u : 0u) | (OX.reverse ? 64u : 0u) | (OX.lock ? 128u : 0u) | (OX.chord ? 256u : 0u) | (lights_off << 9) | (queued << 10);
     if (leds != led_cache) {
         led_cache = leds;
         H->led(BTN_REC, hot ? 1u : ox_recording(&OX) ? 2u : 0u);
@@ -1050,13 +1244,13 @@ static void draw_leds(uint32_t queued, uint32_t hot)
         H->led(BTN_EDIT, OX.lock ? 1u : 0u);
         H->led(BTN_FX, OX.reverse ? 1u : 0u);
         H->led(BTN_ENV, pedal_down ? 1u : 0u);
-        H->led(BTN_ARP, OX.autoplay ? 1u : 0u);
+        H->led(BTN_ARP, automatic);
         H->led(BTN_LFO, OX.freeze ? 1u : 0u);
     }
 }
 
 /* ------------------------------------------------------------------------------------------ startup */
-static void restore_settings(settings_t s)
+static void restore_settings(settings_t s, int startup)
 {
     if (s.magic == SET_MAGIC) {
         OX.life = clampi(s.life, 1, 60);
@@ -1077,33 +1271,35 @@ static void restore_settings(settings_t s)
         OX.tonic = s.tonic <= 12u ? s.tonic : 0u;
         OX.tail = (s.options & 63) <= 40 ? s.options & 63 : 0;
         if (!focus) lights_off = s.options >> 7;
-        ox_length(&OX);
+        if (startup) ox_length(&OX);
         ox_reverb_set(&OX);
     }
 }
 
-void oxide_init(const oxide_io_t *h)
+static void apply_settings(const dual_settings_t *s, int dual, int current, int startup)
 {
-    dual_settings_t s = {.a = {.magic = 0}};
-    H = h;
-    glo = lights_off = usb_hint = loading = bounce = arm_until = 0;
-    send_gain = 1.0f;
-    journey = studio = page = export_token = solo = 0;
-    int current = H->load(&s, sizeof s) == 0;
-    int dual = current || H->load(&s, DUAL_BYTES) == 0;
-    if (!dual) H->load(&s.a, sizeof s.a);
-    crossfade = clampi(s.crossfade, -100, 100);
-    texture = clampi(s.texture, 0, 5);
-    ambience = clampi(s.ambience, 0, 100);
-    profile = clampi(s.profile, 0, 5);
-    interval = current ? clampi(s.interval, 1, 60) : 6;
+    crossfade = clampi(s->crossfade, -100, 100);
+    texture = clampi(s->texture, 0, 5);
+    ambience = clampi(s->ambience, 0, 100);
+    profile = clampi(s->profile, 0, ENDLESS);
+    interval = current ? clampi(s->interval, 1, 60) : 6;
+    for (uint32_t j = 0; j < OX_SOUNDS; j++) {
+        ox_inputs[j].cut = clampi(s->input[j][0], 0, 100);
+        for (uint32_t i = 0; i < 4; i++) {
+            control_t c = input_control(j, i);
+            *c.value = clampi(s->input[j][i + 1u], c.min, c.max);
+        }
+    }
     for (focus = 0; focus < 2; focus++) {
-        ox_init(&OX, (H->rand() ^ (focus * 0x9e3779b9u)) | 1u);
-        load_banks(&OX);
-        OX.send = room.link[focus];
-        OX.receive = room.link[focus ^ 1u];
-        OX.leader = focus ? &MASTER : 0;
-        if (focus) {
+        if (startup) {
+            ox_init(&OX, (H->rand() ^ (focus * 0x9e3779b9u)) | 1u);
+            load_banks(&OX);
+            OX.send = room.link[focus];
+            OX.receive = room.link[focus ^ 1u];
+            OX.leader = focus ? &MASTER : 0;
+            OX.partner = &OTHER;
+        }
+        if (startup && focus) {
             OX.autoplay = 0;
             OX.voice = OX_SND_CHOIR;
             OX.loop10 = 50;
@@ -1111,24 +1307,51 @@ void oxide_init(const oxide_io_t *h)
             OX.tonic = MASTER.mode ? 1u + MASTER.root % 12u : MASTER.tonic;
             OX.scale = MASTER.mode ? (int32_t)MASTER.mode : MASTER.scale;
         }
-        restore_settings(focus ? s.b : s.a);
+        restore_settings(focus ? s->b : s->a, startup);
         if (dual) {
-            OX.volume = clampi(s.level[focus], 0, 100);
-            OX.pan = clampi(s.pan[focus], -100, 100);
+            OX.volume = clampi(s->level[focus], 0, 100);
+            OX.pan = clampi(s->pan[focus], -100, 100);
             OX.gain_l = OX.gain_r = 0.0f;
         }
         if (current) for (uint32_t i = 0; i < 13; i++) {
             control_t c = control(&OX, i);
-            *c.value = clampi(s.controls[focus][i], c.min, c.max);
+            *c.value = clampi(s->controls[focus][i], c.min, c.max);
         }
-        OX.fade_time = clampi(s.fade[focus], 0, 100);
+        OX.fade_time = clampi(s->fade[focus], 0, 100);
+        OX.character = s->character[focus] < OX_CHARACTERS ? s->character[focus] : OX_PLAIN;
+        uint32_t warm = s->mood_tag == MOOD_TAG ? s->warmth[focus] : 0;
+        uint32_t fragile = s->mood_tag == MOOD_TAG ? s->fragility[focus] : 0;
+        OX.nostalgia = clampi(10 * (warm & 15), 0, 100);
+        OX.remoteness = clampi(10 * (warm >> 4), 0, 100);
+        OX.fragility = clampi(10 * (fragile & 15), 0, 100);
+        OX.loneliness = clampi(10 * (fragile >> 4), 0, 100);
         if (!focus) for (uint32_t i = 0; i < 4; i++) {
             control_t c = control(&OX, i + 16u);
-            *c.value = clampi(s.space_fx[i], c.min, c.max);
+            *c.value = clampi(s->space_fx[i], c.min, c.max);
         }
         if (!ox_available(&OX, (uint32_t)OX.voice)) OX.voice = OX.nz ? OX_SND_PIANO : OX_SND_TINES;
-        ox_compose(&OX);
+        if (startup) ox_compose(&OX);
     }
     focus = 0;
+}
+
+#include "session.h"
+
+void oxide_init(const oxide_io_t *h)
+{
+    dual_settings_t s = {.a = {.magic = 0}};
+    H = h;
+    glo = lights_off = usb_hint = loading = bounce = arm_until = 0;
+    send_gain = 1.0f;
+    session_mode = committed_token = 0;
+    journey = studio = page = export_token = solo = resetting = stop_after_print = 0;
+    int current = H->load(&s, sizeof s) == 0;
+    if (!current) {
+        current = H->load(&s, V12_BYTES) == 0;
+        s.mood_tag = 0; /* v1.2 stored alignment padding here */
+    }
+    int dual = current || H->load(&s, DUAL_BYTES) == 0;
+    if (!dual) H->load(&s.a, sizeof s.a);
+    apply_settings(&s, dual, current, 1);
     H->log(OX.nz ? (OX.nzo ? "oxide: ready, piano and organ found" : "oxide: ready, piano found") : "oxide: ready, piano missing");
 }

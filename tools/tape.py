@@ -71,11 +71,12 @@ def duration(tape):
     return (len(tape) - 4) / (RATE if tape[:4] == b"OXT2" else 2 * RATE)
 
 
-def send(tape, port=None, progress=None):
+def send(tape, port=None, progress=None, deck=None):
     import oxide_usb
     duration(tape)
-    oxide_usb.send(tape, port, progress)
-    print("Playing on FM-1 · MANUAL · REC OFF · ECHO OFF")
+    oxide_usb.send(tape, port, progress, deck)
+    target = f"tape {deck}" if deck else "selected tape"
+    print(f"Playing on FM-1 · {target} · MANUAL · REC OFF · ECHO OFF")
 
 
 def receive(path, port=None, progress=None):
@@ -111,6 +112,7 @@ def main():
     parser.add_argument("--length", type=float, default=7, help="1–16 seconds, LP above 8 (default 7)")
     parser.add_argument("-o", type=Path, help="save a reusable .oxt (default: timestamped in out/)")
     parser.add_argument("--send", action="store_true", help="replace the playing tape over USB MIDI")
+    parser.add_argument("--deck", choices=("A", "B"), help="destination for --send (default: FM-1 selection)")
     parser.add_argument("--port", help="part of the FM-1 MIDI port name")
     group = parser.add_argument_group("local preview only (set these on the FM-1 using its knobs)")
     group.add_argument("--preview", type=Path, metavar="OUT.wav")
@@ -121,6 +123,8 @@ def main():
     group.add_argument("--life", type=int, default=1, help="minutes (default 1 for a quick listen)")
     group.add_argument("--wear", type=int, default=50)
     a = parser.parse_args()
+    if a.deck and not a.send:
+        parser.error("--deck requires --send.")
     if not (1 <= a.length <= 16 and 0 <= a.start and 0 < a.seconds <= 3600
             and 1 <= a.life <= 60 and 0 <= a.wear <= 100):
         parser.error("Check start, length (1–16), preview seconds (up to 3600), life (1–60) and wear (0–100).")
@@ -149,7 +153,7 @@ def main():
         preview(path, a.preview, a.seconds, a.stock, a.pattern, a.curve, a.life, a.wear)
         print(a.preview)
     if a.send:
-        send(tape, a.port)
+        send(tape, a.port, deck=a.deck)
 
 
 if __name__ == "__main__":

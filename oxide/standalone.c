@@ -105,10 +105,15 @@ static int tape_sysex(const uint8_t *p, uint32_t n)
     uint32_t len = ota_unpack7(p + 4, n - 4, payload, sizeof payload);
     if (len >= 5 && len <= sizeof payload && crc32(payload, len - 4) == ota_rd32(payload + len - 4)) {
         if (len == 5 && payload[0] == '?') reply[5] = 0;
-        else if (payload[0] == 'R' || payload[0] == 'X') {
+        else if (payload[0] == 'R' || payload[0] == 'X' || payload[0] == 'M' || payload[0] == 'V' ||
+                 payload[0] == 'S' || payload[0] == 'F' || payload[0] == 'U' || payload[0] == 'W' || payload[0] == 'C') {
             static uint8_t data[16 + 256 + 4], wire[330];
             uint32_t size = 0;
-            reply[5] = (uint8_t)read_tape(payload, len - 4u, data, &size);
+            if (payload[0] == 'R' || payload[0] == 'X')
+                reply[5] = (uint8_t)read_tape(payload, len - 4u, data, &size);
+            else if (payload[0] == 'M' || payload[0] == 'V')
+                reply[5] = (uint8_t)mixer(payload, len - 4u, data, &size);
+            else reply[5] = (uint8_t)session_data(payload, len - 4u, data, &size);
             if (size) {
                 uint32_t crc = crc32(data, size);
                 memcpy(data + size, &crc, 4);

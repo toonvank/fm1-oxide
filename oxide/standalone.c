@@ -74,7 +74,7 @@ static int load_record(void *p, uint32_t n)
 
 static void save_record(const void *p, uint32_t n)
 {
-    if (!record || n > sizeof record->bytes) return;
+    if (!record || n > sizeof record->bytes) { popup("SAVE FAILED", 0, 0); return; }
     if (record->len == n && !memcmp(p, record->bytes, n)) return;
     memcpy(record->bytes, p, n);
     record->len = n;
@@ -264,10 +264,10 @@ static void app_main(void)
         if (buttons & (1u << BTN_OCT_DOWN) && store.octave > -2) store.octave--;
         if (buttons & (1u << BTN_OCT_UP) && store.octave < 2) store.octave++;
         if (shown_octave != store.octave || shown_deck != focus) {
-            char label[] = "OXIDE  /  TAPE A       OCT +0";
+            char label[] = "OXIDE A   HOME:MENU   OCT +0";
             if (!full && shown_octave != store.octave) { dirty = 1; changed = fm1_ms; }
             shown_deck = focus;
-            label[15] = focus ? 'B' : 'A';
+            label[6] = focus ? 'B' : 'A';
             shown_octave = store.octave;
             label[sizeof label - 3] = store.octave < 0 ? '-' : '+';
             label[sizeof label - 2] = (char)('0' + (store.octave < 0 ? -store.octave : store.octave));
@@ -283,7 +283,6 @@ static void app_main(void)
             int32_t clicks = fm1_enc_take(k);
             if (clicks) oxide_ui(OX_TURN | k, clicks);
         }
-        if (!record && buttons >> BTN_SAVE & 1u) popup("SAVE FAILED", 0, 0);
         oxide_draw(full);
         full = 0;
         if (dirty && !keys && !loading && fm1_ms - changed > 2000u) flush_store();

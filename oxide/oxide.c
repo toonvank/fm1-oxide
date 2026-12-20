@@ -296,6 +296,7 @@ void oxide_cc(uint32_t num, uint32_t val)
 /* ------------------------------------------------------------------------------------------ panel */
 static char pop[24];
 static uint32_t pop_until, pop_kind;            /* the big word that shows for a moment after a press or a turn */
+#include "menu.h"
 
 static char *puts_(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
 static char *putu(char *p, uint32_t v)
@@ -348,7 +349,7 @@ static int read_tape(const uint8_t *p, uint32_t n, uint8_t *reply, uint32_t *len
         OX.protected_tape = 1;
         if (OX.state != OX_PLAY) { OX.protected_tape = 0; return 9; }
         export_token = token;
-        arm_until = glo = usb_hint = 0;
+        arm_until = glo = usb_hint = menu_open = menu_confirm = home_tap = 0;
     }
     uint32_t size = OX.N * 2u;
     if ((offset & 1u) || offset >= size) return 5;
@@ -383,7 +384,7 @@ int oxide_data(const uint8_t *p, uint32_t n)
             if (loading && focus != d) return 8;
             focus = d;
         }
-        arm_until = 0;
+        arm_until = glo = usb_hint = menu_open = menu_confirm = home_tap = 0;
         clip_size = size;
         clip_dec = format == 0x3154584fu ? OX_DEC : 2u * OX_DEC;
         clip_at = 0;
@@ -725,7 +726,12 @@ static void finish_bounce(void)
 void oxide_ui(uint32_t ev, int32_t arg)
 {
     uint32_t kind = ev & ~0xffu, id = ev & 0xffu;
+    uint32_t now = H->ms();
     if (kind == OX_BTN_UP && (id == BTN_LFO || id == BTN_HOME)) decks[0].erase = decks[1].erase = 0;
+    if (kind == OX_TURN || kind == OX_BTN_DOWN) {
+        home_tap = 0;
+        knob_hint = 0;
+    }
     if (usb_hint && kind == OX_BTN_DOWN && id == BTN_ARP) { stop_all(); return; }
     if (bounce || export_token) {
         if (session_mode && kind == OX_BTN_DOWN && id == BTN_SEQ) {
@@ -736,12 +742,34 @@ void oxide_ui(uint32_t ev, int32_t arg)
         if (id == BTN_HOME) usb_hint = kind == OX_BTN_DOWN;
         return;
     }
+    if (menu_confirm && (!arm_until || (int32_t)(arm_until - now) <= 0))
+        menu_confirm = arm_until = 0;
+    if (menu_confirm && (kind == OX_BTN_DOWN || kind == OX_TURN)) {
+        menu_confirm = 0;
+        if (kind == OX_BTN_DOWN && id == BTN_EDIT) {
+            if (armed == CLEAR_TAPE) request_clear();
+            else request_bounce(armed);
+            return;
+        }
+        arm_until = 0;
+        popup("CANCELLED", 0, 0);
+        if (id == BTN_HOME) { usb_hint = 1; return; }
+    }
     if (kind == OX_TURN || (kind == OX_BTN_DOWN && id != BTN_GLO && id != BTN_HOME &&
         !(glo && (id == BTN_REC || id == BTN_ARP)) &&
         !(usb_hint && (id == BTN_REC || id == BTN_FX || id == BTN_ENV)))) arm_until = 0;
     if (id == BTN_HOME && (kind == OX_BTN_DOWN || kind == OX_BTN_UP)) {
         usb_hint = kind == OX_BTN_DOWN;
-        if (usb_hint) pop_until = H->ms();
+        if (usb_hint) {
+            home_since = now;
+            home_tap = !loading && !glo && !arm_until;
+            if (!arm_until) pop_until = now;
+            if (menu_open) menu_open = home_tap = 0;
+        } else if (home_tap && !loading && now - home_since < HOLD_MS) {
+            menu_open = 1;
+            menu_row = 0;
+        }
+        if (!usb_hint) home_tap = 0;
         return;
     }
     if (loading) {
@@ -750,7 +778,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
         return;
     }
     if (kind == OX_BTN_UP && id == BTN_GLO) {
-        if (glo == 1u) {
+        if (glo == 1u && now - glo_since < HOLD_MS) {
             lights_off ^= 1u;
             popup(lights_off ? "KEY LIGHTS OFF" : "KEY LIGHTS ON", 0, 0);
         }
@@ -759,6 +787,15 @@ void oxide_ui(uint32_t ev, int32_t arg)
     if (kind == OX_TURN) {
         if (glo) glo = 2;  /* a turn consumes the tap */
         arg = clampi(arg, -100, 100);
+        if (menu_open && id == ENC_SELECT) {
+            menu_row = (uint32_t)clampi((int32_t)menu_row + arg, 0, ACTION_COUNT - 1);
+            return;
+        }
+        menu_open = 0;
+        if (!glo && !usb_hint && !(studio && id == ENC_SELECT)) {
+            knob_hint = turn_hint(id);
+            hint_until = now + 2400u;
+        }
         if (usb_hint && id == ENC_ALGORITHM) {
             if (journey) { popup("STOP JOURNEY", 0, 0); return; }
             profile = clampi(profile + arg, 0, ENDLESS);
@@ -887,56 +924,62 @@ void oxide_ui(uint32_t ev, int32_t arg)
         default: break;
         }
     } else if (kind == OX_BTN_DOWN) {
-        if (usb_hint && id == BTN_ENV) { request_clear(); return; }
-        if (usb_hint && (id == BTN_EDIT || id == BTN_SEL)) {
+        uint32_t home = usb_hint, shift = glo, chosen = menu_open && id == BTN_EDIT;
+        menu_open = 0;
+        if (chosen) {
+            const action_t *a = &actions[menu_row];
+            id = a->button;
+            home = a->layer == WITH_HOME;
+            shift = a->layer == WITH_GLO;
+        }
+        if (glo) glo = 2;
+        if (home && id == BTN_ARP) { stop_all(); return; }
+        int pending = -1;
+        if (home && id == BTN_ENV) pending = CLEAR_TAPE;
+        else if (home && id == BTN_REC) pending = WET;
+        else if (home && id == BTN_FX) pending = MIRROR;
+        else if (shift && id == BTN_ARP) pending = JOURNEY;
+        else if (shift && id == BTN_REC) pending = DRY;
+        if (pending >= 0) {
+            if (pending == CLEAR_TAPE) request_clear();
+            else request_bounce((uint32_t)pending);
+            menu_confirm = chosen && arm_until;
+            return;
+        }
+        if (home && (id == BTN_EDIT || id == BTN_SEL)) {
             OX.character = id == BTN_SEL ? OX_PLAIN : (OX.character + 1u) % OX_CHARACTERS;
             popup(CHARACTER_NAME[OX.character], 0, 0);
             return;
         }
-        if (usb_hint && id == BTN_REC) { request_bounce(WET); return; }
-        if (usb_hint && id == BTN_FX) { request_bounce(MIRROR); return; }
-        if (usb_hint && id == BTN_SEQ) {
+        if (home && id == BTN_SEQ) {
             solo = solo == focus + 1u ? 0u : focus + 1u;
             if (solo) OX.mute = 0;
             popup(!solo ? "BOTH TAPES" : focus ? "SOLO B" : "SOLO A", 0, 0);
             return;
         }
-        if (usb_hint && id == BTN_PLAY) {
+        if (home && id == BTN_PLAY) {
             OX.mute ^= 1u;
             popup(OX.mute ? "MUTED" : "UNMUTED", 0, 0);
             return;
         }
-        if (usb_hint && id == BTN_LFO) {
+        if (home && id == BTN_LFO) {
             if (!OX.freeze) OX.erase = 1;
             popup(OX.freeze ? "THAW FIRST" : "ERASING", 0, 0);
             return;
         }
-        if (glo && id == BTN_EDIT) {
-            glo = 2;
+        if (shift && id == BTN_EDIT) {
             studio ^= 1u;
             popup(studio ? "STUDIO" : "TAPE", 0, 0);
             return;
         }
-        if (glo && id == BTN_LFO) {
-            glo = 2;
+        if (shift && id == BTN_LFO) {
             MASTER.hold_room ^= 1u;
             popup(MASTER.hold_room ? "ROOM HELD" : "ROOM LIVE", 0, 0);
             return;
         }
-        if (glo && id == BTN_ARP) {
-            glo = 2;
-            request_bounce(JOURNEY);
-            return;
-        }
-        if (glo && id == BTN_PLAY) {
-            glo = 2;
+        if (shift && id == BTN_PLAY) {
             focus ^= 1u;
             popup(focus ? "TAPE B" : "TAPE A", 0, 0);
-            return;
-        }
-        if (glo && id == BTN_REC) {
-            glo = 2;
-            request_bounce(DRY);
             return;
         }
         if (journey && (id == BTN_ARP || id == BTN_SEQ)) {
@@ -948,7 +991,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
         }
         switch (id) {
         case BTN_SEL: OX.chord = (OX.chord + 1u) % 4u; popup(CHORD_NAME[OX.chord], 0, 0); break;
-        case BTN_GLO: glo = 1; popup("PLAY A/B REC MIX", 0, 0); break;
+        case BTN_GLO: glo = 1; glo_since = now; if (!arm_until) pop_until = now; break;
         case BTN_REC: ox_record(&OX, !ox_recording(&OX)); popup(ox_recording(&OX) ? "REC ON" : "REC OFF", 0, 0); break;
         case BTN_PLAY: OX.motor = OX.motor ? 0u : 1u; popup(OX.motor ? "TAPE GO" : "TAPE STOP", 0, 0); break;
         case BTN_SEQ: popup(ox_seq(&OX) ? "NEW TAPE" : "SEQ CANCELLED", 0, 0); break;
@@ -960,7 +1003,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
         case BTN_EDIT: OX.lock ^= 1u; popup(OX.lock ? "PHRASE LOCK" : "PHRASE FREE", 0, 0); break;
         case BTN_FX: OX.reverse ^= 1u; popup(OX.reverse ? "REVERSE" : "FORWARD", 0, 0); break;
         case BTN_ENV: set_pedal(!pedal_down); popup(pedal_down ? "PEDAL DOWN" : "PEDAL UP", 0, 0); break;
-        case BTN_SAVE: save_settings(); popup("SAVED", 0, 0); break;
+        case BTN_SAVE: popup("SETTINGS SAVED", 0, 0); save_settings(); break;
         default: break;
         }
     }
@@ -1015,6 +1058,61 @@ static void draw_keys(void)
 static void draw_info(uint32_t queued);
 static void draw_leds(uint32_t queued, uint32_t hot);
 
+static void draw_menu(uint32_t full)
+{
+    uint16_t amber = OX_RGB(255, 182, 90), soft = OX_RGB(183, 188, 198);
+    uint32_t first = (uint32_t)clampi((int32_t)menu_row - 2, 0, ACTION_COUNT - 5);
+    char b[40], *p;
+    if (full) {
+        H->fill(12, 45, 216, 1, TRACK_BG);
+        H->fill(12, 155, 216, 1, TRACK_BG);
+    }
+    p = putu(puts_(b, "Turn SELECT to browse   "), menu_row + 1u);
+    *putu(puts_(p, "/"), ACTION_COUNT) = 0;
+    line(0, 25, b, ICE);
+    for (uint32_t i = 0; i < 5; i++) {
+        uint32_t selected = first + i == menu_row;
+        p = puts_(b, selected ? "> " : "  ");
+        *puts_(p, action_at(first + i).title) = 0;
+        if (same(shown[i + 1], b)) continue;
+        copy(shown[i + 1], b, sizeof shown[i + 1]);
+        H->text(14, 51 + 21 * (int32_t)i, 220, 0, b, selected ? amber : soft, 0);
+    }
+    action_t a = action_at(menu_row);
+    line(6, 164, a.detail, OX_RGB(247, 246, 238));
+    *puts_(puts_(b, "Shortcut: "), a.shortcut) = 0;
+    line(7, 184, b, soft);
+    line(8, 217, "EDIT: choose    HOME: back", amber);
+}
+
+static void draw_studio(uint32_t now, uint32_t full, uint32_t queued)
+{
+    static const char *const pages[] = {"MOTOR", "OXIDE", "SCORE", "MIX", "SPACE", "INPUT", "FEEL"};
+    uint16_t amber = OX_RGB(255, 182, 90), soft = OX_RGB(183, 188, 198);
+    char b[40], *p;
+    if (full || now - last_strip >= VIEW_MS) {
+        draw_strip(full);
+        last_strip = now;
+    }
+    p = puts_(putu(puts_(b, "STUDIO "), page + 1u), "/7  ");
+    p = puts_(p, pages[page]);
+    if (page == 5) p = puts_(puts_(p, " "), SOUND_NAME[OX.voice]);
+    *p = 0;
+    line(7, 124, b, amber);
+    for (uint32_t k = 0; k < 4; k++) {
+        control_t c = control(&OX, page * 4u + k);
+        p = puts_(putu(puts_(b, "K"), k + 1u), "  ");
+        p = puts_(p, c.label);
+        while (p - b < 17) *p++ = ' ';
+        *value_text(p, c) = 0;
+        if (same(shown[8 + k], b)) continue;
+        copy(shown[8 + k], b, sizeof shown[8 + k]);
+        H->text(10, 143 + 19 * (int32_t)k, 224, 0, b, k % 2 ? soft : ICE, 0);
+    }
+    line(12, 222, queued ? "New tape at end / SEQ cancel" :
+         knob_hint ? knob_hint : "SELECT page   GLO+EDIT exit", queued ? HOT : amber);
+}
+
 void oxide_draw(uint32_t full)
 {
     char b[40], *p;
@@ -1030,9 +1128,18 @@ void oxide_draw(uint32_t full)
         popup("USB TIMEOUT", 0, 0);
     }
     if (journey && !bounce && !loading && !arm_until) journey_tick(now);
-    if (arm_until && (int32_t)(arm_until - now) <= 0) arm_until = 0;
+    if (arm_until && (int32_t)(arm_until - now) <= 0) arm_until = menu_confirm = 0;
+    if (knob_hint && (int32_t)(hint_until - now) <= 0) knob_hint = 0;
+    if (loading || bounce || export_token) menu_open = home_tap = 0;
     static uint32_t previous_focus, previous_help;
-    uint32_t help = usb_hint && !loading && !arm_until && !bounce && !export_token;
+    enum { TAPE_VIEW, HOME_VIEW, GLO_VIEW, MENU_VIEW, STUDIO_VIEW };
+    uint32_t help = TAPE_VIEW;
+    if (!loading && !arm_until && !bounce && !export_token) {
+        if (menu_open) help = MENU_VIEW;
+        else if (usb_hint && now - home_since >= HOLD_MS) help = HOME_VIEW;
+        else if (glo && now - glo_since >= HOLD_MS) help = GLO_VIEW;
+        else if (studio) help = STUDIO_VIEW;
+    }
     if (previous_help != help) {
         previous_help = help;
         full = 1;
@@ -1049,6 +1156,11 @@ void oxide_draw(uint32_t full)
         H->fill(0, OX_TOP, 240, 240 - OX_TOP, 0);
         for (i = 0; i < 14u; i++) shown[i][0] = 1;
         last_pop_kind = led_cache = 0xFFFFFFFFu;
+    }
+    if (help == MENU_VIEW) {
+        draw_menu(full);
+        draw_leds(OX.seq_queued, hot);
+        return;
     }
     /* The platform draws the top line. */
     if (pop_kind && (int32_t)(now - pop_until) < 0) {
@@ -1087,20 +1199,36 @@ void oxide_draw(uint32_t full)
     }
 
     queued = OX.seq_queued;
-    if (help) {
-        line(7, 59, focus ? "USB TO B   GLO + PLAY: A/B" : "USB TO A   GLO + PLAY: A/B", ice);
+    if (help == STUDIO_VIEW) {
+        draw_studio(now, full, queued);
+    } else if (help == HOME_VIEW) {
+        line(7, 59, focus ? "HOLD HOME   /   USB TO B" : "HOLD HOME   /   USB TO A", ice);
         line(8, 77, "SELECT: LEVEL   PRESETS: PAN", soft);
         line(9, 95, "PLAY: MUTE      SEQ: SOLO", soft);
         *puts_(puts_(b, "EDIT: CYCLE  /  "), CHARACTER_NAME[OX.character]) = 0;
         line(10, 113, b, amber);
-        line(11, 131, "SCL: PLAIN   LFO: ERASE", soft);
+        line(11, 131, "SCL: PLAIN  HOLD LFO: ERASE", soft);
         line(12, 149, "REC X2: WET MIX   FX X2: COPY", soft);
         p = puts_(puts_(b, "ALGO: "), SCENE_NAME[profile]);
         *puts_(putu(puts_(p, "  K1: "), (uint32_t)interval * 10u), "S") = 0;
         line(13, 167, b, soft);
-        line(0, 186, "GLO + PRESETS: INPUT LEVEL", ice);
+        line(0, 186, "K2: CUT  K3: START  K4: FADE", ice);
         line(1, 204, focus ? "ENV TWICE: CLEAR B" : "ENV TWICE: CLEAR A", red);
         line(2, 222, "ARP: STOP ALL", red);
+    } else if (help == GLO_VIEW) {
+        line(7, 59, "HOLD GLO   /   SHORTCUTS", ice);
+        line(8, 77, focus ? "PLAY: SWITCH TO TAPE A" : "PLAY: SWITCH TO TAPE B", amber);
+        line(9, 95, studio ? "EDIT: LEAVE STUDIO" : "EDIT: OPEN STUDIO", amber);
+        line(10, 113, MASTER.hold_room ? "LFO: RELEASE REVERB" : "LFO: HOLD REVERB", soft);
+        line(11, 131, "PRESETS: INPUT   SELECT: ECHO", soft);
+        line(12, 149, "ALGO: KEY   K4: REVERB TAIL", soft);
+        line(13, 167, "K1 STOCK  K2 PATTERN  K3 RATE", ice);
+        p = puts_(puts_(b, STOCK_NAME[OX.stock]), "  ");
+        p = puts_(puts_(p, PATTERN_NAME[OX.pattern]), "  ");
+        *puts_(p, CURVE_NAME[OX.curve]) = 0;
+        line(0, 186, b, soft);
+        line(1, 204, journey ? "ARP: STOP JOURNEY" : "ARP TWICE: START JOURNEY", red);
+        line(2, 222, "REC TWICE: MIX BOTH TAPES", red);
     } else {
         if (!loading) draw_transport(now, full);
         draw_info(queued);
@@ -1129,7 +1257,7 @@ static void draw_info(uint32_t queued)
              armed == CLEAR_TAPE ? (focus ? "ERASE TAPE B ONLY" : "ERASE TAPE A ONLY") :
              armed == MIRROR ? (focus ? "OVERWRITE A" : "OVERWRITE B") :
              focus ? "KEEP B LENGTH / CLEAR A" : "KEEP A LENGTH / CLEAR B", red);
-        line(1, 204, confirm[armed], amber);
+        line(1, 204, menu_confirm ? "EDIT: YES     HOME: CANCEL" : confirm[armed], amber);
         line(2, 222, "WAIT 4S TO CANCEL", soft);
         return;
     }
@@ -1146,26 +1274,6 @@ static void draw_info(uint32_t queued)
         line(0, 186, b, amber);
         line(1, 204, focus ? "READING TAPE B" : "READING TAPE A", ice);
         line(2, 222, "WEAR PAUSED", soft);
-        return;
-    }
-    if (studio && !loading && !glo) {
-        const char *const pages[] = {"1 MOTOR", "2 OXIDE", "3 SCORE", "4 MIX", "5 SPACE", "6 INPUT", "7 FEEL"};
-        if (page == 5) {
-            p = puts_(puts_(b, "6 INPUT  "), SOUND_NAME[OX.voice]);
-            *putu(puts_(p, "  "), (uint32_t)(100 - ox_inputs[OX.voice].cut)) = 0;
-        } else *puts_(puts_(b, pages[page]), "   SELECT PAGE") = 0;
-        line(0, 186, b, amber);
-        for (uint32_t j = 0; j < 2; j++) {
-            p = b;
-            for (uint32_t k = 0; k < 2; k++) {
-                control_t c = control(&OX, page * 4u + j * 2u + k);
-                if (k) p = puts_(p, "  ");
-                if (c.names != STYLE_NAME) p = puts_(puts_(p, c.label), " ");
-                p = value_text(p, c);
-            }
-            *p = 0;
-            line(1u + j, 204u + j * 18u, b, j ? soft : ice);
-        }
         return;
     }
     if (loading) {
@@ -1192,7 +1300,7 @@ static void draw_info(uint32_t queued)
     if ((uint32_t)OX.loop10 != loop) p = seconds(puts_(p, " > "), (uint32_t)OX.loop10);
     else if (MASTER.tail) p = puts_(putu(puts_(p, " TAIL "), (uint32_t)MASTER.tail), "S");
     *p = 0;
-    line(1, 204, b, soft);
+    line(1, 204, knob_hint && !loading ? knob_hint : b, knob_hint && !loading ? ice : soft);
     if (glo) {
         p = puts_(b, STOCK_NAME[OX.stock]);
         p = puts_(puts_(p, "  "), PATTERN_NAME[OX.pattern]);
@@ -1342,6 +1450,8 @@ void oxide_init(const oxide_io_t *h)
     dual_settings_t s = {.a = {.magic = 0}};
     H = h;
     glo = lights_off = usb_hint = loading = bounce = arm_until = 0;
+    menu_open = menu_row = menu_confirm = home_tap = 0;
+    knob_hint = 0;
     send_gain = 1.0f;
     session_mode = committed_token = 0;
     journey = studio = page = export_token = solo = resetting = stop_after_print = 0;

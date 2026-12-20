@@ -16,7 +16,8 @@ static int32_t block[512];
 static dual_settings_t saved;
 static uint32_t saved_size;
 
-static uint32_t clock_ms(void) { return 600u; }
+static uint32_t test_ms = 600u;
+static uint32_t clock_ms(void) { return test_ms; }
 static void save(const void *p, uint32_t n) { assert(n == sizeof saved); memcpy(&saved, p, n); saved_size = n; }
 static int load(void *p, uint32_t n) { if (n != saved_size) return -1; memcpy(p, &saved, n); return 0; }
 static void log_message(const char *s) { (void)s; }
@@ -30,6 +31,8 @@ static const oxide_io_t host = {.led = light, .ms = clock_ms, .rand = clock_ms, 
 
 static void reset(void)
 {
+    test_ms = 600u;
+    menu_open = home_tap = menu_confirm = 0;
     focus = bounce = loading = arm_until = 0;
     journey = studio = page = export_token = usb_hint = solo = session_mode = committed_token = 0;
     resetting = stop_after_print = 0;
@@ -1288,6 +1291,84 @@ static void sessions(void)
     puts("PASS  session restores both tapes byte-for-byte, transport, speed, wear, personality, pan and shared inputs");
 }
 
+static void tap(uint32_t id)
+{
+    press(id);
+    oxide_ui(OX_BTN_UP | id, 0);
+}
+
+static void choose(const char *label)
+{
+    tap(BTN_HOME);
+    assert(menu_open);
+    for (unsigned i = 0; i < ACTION_COUNT; i++) {
+        if (!strcmp(action_at(menu_row).title, label)) {
+            tap(BTN_EDIT);
+            assert(!menu_open && !glo && !usb_hint);
+            return;
+        }
+        oxide_ui(OX_TURN | ENC_SELECT, 1);
+    }
+    assert(!"Menu action missing");
+}
+
+static void navigation(void)
+{
+    reset();
+    int32_t length = OX.loop10;
+    tap(BTN_HOME);
+    oxide_ui(OX_TURN | ENC_SELECT, 100);
+    play(4096);
+    assert(menu_open && menu_row == ACTION_COUNT - 1 && OX.w && OX.loop10 == length);
+    tap(BTN_HOME);
+    assert(!menu_open && !OX.freeze && !OX.lock);
+    press(BTN_HOME);
+    test_ms += 600;
+    oxide_ui(OX_BTN_UP | BTN_HOME, 0);
+    press(BTN_GLO);
+    test_ms += 600;
+    oxide_ui(OX_BTN_UP | BTN_GLO, 0);
+    assert(!lights_off && !menu_open);
+    home_combo(BTN_PLAY);
+    assert(OX.mute && !menu_open);
+    choose("Unmute tape");
+    choose("Freeze tape");
+    assert(!OX.mute && OX.freeze && !ox_recording(&OX) && !OX.lock);
+    choose("Record keys");
+    assert(ox_recording(&OX));
+    choose("Resume wear");
+    choose("Switch to tape B");
+    assert(focus && !OTHER.freeze && !lights_off && !OTHER.lock);
+    choose("Open Studio");
+    oxide_ui(OX_TURN | ENC_SELECT, 6);
+    oxide_ui(OX_TURN | ENC_KNOB4, 3);
+    assert(studio && page == 6 && OX.loneliness == 30 && OTHER.loneliness == 0);
+    choose("Queue new tape");
+    assert(OX.seq_queued);
+    tap(BTN_SEQ);
+    assert(!OX.seq_queued);
+    choose("Leave Studio");
+    assert(!studio && !OX.lock && OX.loop10 == 50 && OTHER.loop10 == length);
+    puts("PASS  HOME browsing keeps playing; taps, holds, shortcuts, Studio and SEQ stay distinct");
+
+    OX.recorded = OTHER.recorded = 1;
+    choose("Clear tape");
+    assert(menu_confirm && OX.recorded);
+    tap(BTN_HOME);
+    assert(!menu_confirm && !arm_until && !menu_open && OX.recorded);
+    choose("Start Journey");
+    assert(menu_confirm && !journey);
+    test_ms += 4100;
+    tap(BTN_EDIT);
+    assert(!journey && !menu_confirm && !arm_until);
+    choose("Clear tape");
+    tap(BTN_EDIT);
+    assert(!OX.recorded && OTHER.recorded && !menu_confirm && !arm_until && OX.rec_on);
+    choose("Stop all");
+    assert(!OX.motor && !OTHER.motor && !menu_open);
+    puts("PASS  menu confirms before erasing, cancels and times out; stop all keeps the other take");
+}
+
 int main(void)
 {
     clips();
@@ -1310,5 +1391,6 @@ int main(void)
     inputs();
     tape_management();
     sessions();
+    navigation();
     return 0;
 }

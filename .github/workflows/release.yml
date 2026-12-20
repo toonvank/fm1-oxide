@@ -11,7 +11,10 @@ name: release
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: ['oxide/**', 'firmware/**', 'samples/**', 'web/**', 'tools/**', 'tests/**', 'build_chip.sh', '.github/workflows/pages.yml', '.github/workflows/release.yml']
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -29,3 +32,12 @@ jobs:
       test: ./tests/run_all.sh
       tests-block: true
       packages: out/oxide.fwsc
+
+  browser:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

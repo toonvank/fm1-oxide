@@ -1,11 +1,8 @@
 name: FM-1 Emulator package and Dock installer
 
 on:
-  push:
-    branches: [main]
-    paths: ['web/**', 'tools/fm1_install.py', 'tests/browser.mjs', '.github/workflows/pages.yml']
+  workflow_call:
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +21,17 @@ jobs:
         run: python3 web/build.py
       - name: Check both packages and simulate Web MIDI installs
         run: node tests/browser.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: packages
+          path: preview
+      - name: Publish the tested main build for the emulator only
+        if: github.ref == 'refs/heads/main'
+        working-directory: preview
+        run: |
+          sha256sum -c SHA256SUMS
+          cp oxide.fwsc ../out/site/preview.fwsc
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'
         with:

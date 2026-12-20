@@ -5,7 +5,10 @@
 
 **[First loop in 30 seconds](#playing-oxide)** · [Download firmware](https://github.com/toonvank/fm1-oxide/releases/download/v1.3/oxide.fwsc) · [Android companion](#android) · [Release notes](https://github.com/toonvank/fm1-oxide/releases/tag/v1.3)
 
+**[Try the new HOME menu in your browser][preview]** · [How to use it](#home-menu-preview)
+
 [emu]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Foxide.fwsc&name=OXIDE%20v1.3#play
+[preview]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Fpreview.fwsc&name=OXIDE%20HOME%20preview#play
 [installer]: https://toonvank.github.io/fm1-oxide/install/
 
 **Two tape loops that slowly forget what you played.** OXIDE is standalone firmware for the M-VAVE FM-1.
@@ -53,6 +56,28 @@ nearby octave. Tap **GLO** to turn off the extra lights. Keys you press still li
 
 For a long wash behind a clear piano, try **ROOM** around 40. Hold **GLO** and turn **ROOM**
 to set **TAIL** to 22 seconds. Turn TAIL back down to zero to let ROOM choose the decay again.
+
+### HOME menu preview
+
+[Open the preview][preview] and press **Start**. The browser installer above still installs
+the stable **v1.3** release. The menu is in the preview build from `main`.
+
+**Tap HOME → turn SELECT → press EDIT.** The highlighted action tells you what it does
+and shows its shortcut. Tap HOME to go back. Both tapes keep running while you browse.
+
+[![OXIDE screens: switching to tape B, adjusting Fragility in Studio, and confirming a clear on tape A](docs/media/oxide-home.png)][preview]
+
+- **Try it:** select **Switch to tape B**, press **EDIT**, then play a few notes.
+  The piano on A keeps looping. Open HOME again and choose **Switch to tape A** to go back.
+- **Explore a sound:** choose **Open Studio**. Turn **SELECT** to browse the seven pages.
+  Each knob has its own numbered row. Turn one to see what it changes.
+- **Keep a take:** **Freeze tape** stops wear and turns recording off. **Play backwards**
+  reverses playback. **Save settings** keeps your controls; use [USB export](#keep-a-tape) for audio.
+- **Start over:** **Clear tape** shows which recording you're about to erase.
+  Press **EDIT** again to confirm, or **HOME** to cancel. **Stop all** silences both decks without erasing them.
+
+Hold **HOME** or **GLO** to see its shortcuts. Release without pressing anything to
+return. A short tap on **GLO** still toggles key lights. The v1.3 shortcuts below also work in the preview.
 
 ## Dual tape
 
@@ -195,8 +220,8 @@ finish their laps. The opening phrase memory lives only in the running instrumen
 
 ## Studio
 
-Press **GLO + EDIT** to enter or leave. Turn **SELECT** to change page. Read the bottom two
-rows left to right, then top to bottom, for the four knob assignments. **GLO + PLAY** switches
+Press **GLO + EDIT** to enter or leave. Turn **SELECT** to change page. On v1.3, read the bottom two
+rows left to right, then top to bottom. In the [preview][preview], read K1–K4 down the screen. **GLO + PLAY** switches
 decks without closing the editor. PRESETS still changes the sound.
 
 | Page | KNOB1 | KNOB2 | KNOB3 | KNOB4 |

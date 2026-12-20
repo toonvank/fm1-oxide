@@ -190,7 +190,7 @@ static int session_data(const uint8_t *p, uint32_t n, uint8_t *reply, uint32_t *
                 }
             }
             session_mode = mode;
-            committed_token = export_at = arm_until = glo = usb_hint = 0;
+            committed_token = export_at = arm_until = glo = usb_hint = menu_open = menu_confirm = home_tap = 0;
             export_token = token;
             clip_size = session.reel[0].samples + session.reel[1].samples;
         }

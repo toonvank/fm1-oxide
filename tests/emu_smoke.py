@@ -32,7 +32,7 @@ def main():
     marker = b"piano found" if args.piano_only else b"piano and organ found"
     if b"oxide: ready, " + marker not in memory:
         raise SystemExit("Required bank missing from boot log")
-    if b"USB TO A   GLO + PLAY: A/B" not in memory or b"ARP: STOP ALL" not in memory:
+    if b"HOLD HOME   /   USB TO A" not in memory or b"ARP: STOP ALL" not in memory:
         raise SystemExit("Holding HOME did not show OXIDE's USB instructions")
     if stats["starvedHalves"] or stats["audioFrames"] < 380000:
         raise SystemExit(f"Audio did not run cleanly: {stats}")

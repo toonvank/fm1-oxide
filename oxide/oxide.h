@@ -4,6 +4,7 @@
 #include "../firmware/controls.h"
 
 /* The hardware and the desktop screen recorder supply the same I/O. */
+enum { OX_SMALL, OX_LARGE, OX_MEDIUM }; /* 8x16, 16x32, 12x24 */
 typedef struct {
     uint32_t (*ms)(void);
     uint32_t (*rand)(void);
@@ -12,7 +13,7 @@ typedef struct {
     void (*save)(const void *, uint32_t);
     void (*led)(uint32_t id, uint32_t brightness);
     void (*fill)(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t color);
-    void (*text)(int32_t x, int32_t y, int32_t w, uint32_t big, const char *, uint16_t color, uint32_t center);
+    void (*text)(int32_t x, int32_t y, int32_t w, uint32_t size, const char *, uint16_t color, uint32_t center);
     void (*cv_begin)(int32_t w, int32_t h, uint16_t background);
     void (*cv_rect)(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t color);
     void (*cv_line)(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t color);

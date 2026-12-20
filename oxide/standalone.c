@@ -7,6 +7,7 @@
 #define APP_T5_POLL din_poll
 #define FM1_INPUT_ANALOG(c,r,v,d) analog_read(c,r,v,d)
 #define FM1_INPUT_DRIVE(c,r) analog_drive(c,r)
+#define FM1_GLOW_NS 6000u
 #define SETTINGS_AT 0x95000u
 #define OTA_KEEP_ADDONS 1
 static void analog_read(uint32_t c, uint32_t r, uint32_t v, uint32_t d);
@@ -210,9 +211,26 @@ static void log_message(const char *s) { copy(boot_log, s, sizeof boot_log); }
 static void fill(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c) { lcd_fill(x, y, w, h, c); }
 static void canvas(int32_t w, int32_t h, uint16_t bg) { cv_begin(w, h, bg); }
 static void blit(int32_t x, int32_t y) { cv_blit(x, y); }
-static void text(int32_t x, int32_t y, int32_t w, uint32_t big, const char *s, uint16_t fg, uint32_t center)
+static void text(int32_t x, int32_t y, int32_t w, uint32_t size, const char *s, uint16_t fg, uint32_t center)
 {
-    draw_text_box(x, y, w, big ? &FONT_L : &FONT_S, s, fg, center);
+    if (size != OX_MEDIUM) {
+        draw_text_box(x, y, w, size == OX_LARGE ? &FONT_L : &FONT_S, s, fg, center);
+        return;
+    }
+    /* Scale the existing 8x16 bitmap by 3/2. Give every stroke two
+     * pixels of weight, including lines falling between output pixels. */
+    int32_t pen = center ? (w - text_w(&FONT_S, s) * 3 / 2) / 2 : 0;
+    cv_begin(w, 24, 0);
+    for (; *s; s++, pen += 12) {
+        const uint8_t *bits = FONT_S.data + FONT_S.off[glyph(&FONT_S, (uint8_t)*s)];
+        for (int32_t j = 0; j < 16; j++) {
+            uint32_t row = ((uint32_t)bits[2*j] << 8) | bits[2*j + 1];
+            for (int32_t i = 0; i < 8; i++)
+                if (row & (0x2000u >> i)) cv_rect(pen + i*3/2, j*3/2, 2, 2, fg);
+        }
+    }
+    cv_blit(x, y);
+    lcd_sync();
 }
 static void canvas_text(int32_t x, int32_t y, uint32_t big, const char *s, uint16_t c)
 {
@@ -228,11 +246,17 @@ static void app_main(void)
 {
     uint32_t sensed = 0, previous = 0, full = 1;
     int32_t shown_octave = 99;
-    uint32_t shown_deck = 2;
+    uint32_t shown_deck = 2, shown_mode = 0;
     load_store();
+    /* Permanent label light beneath the active and armed LED layers.
+     * Include both octave buttons, but leave all 27 note keys to GLO. */
     for (uint32_t c = 0; c < FM1_NCOL; c++)
-        for (uint32_t r = 3; r <= 4; r++)
-            if (FM1_KEYMAP[r][c] >= 14) sensed |= 1u << (FM1_KEYMAP[r][c] - 14);
+        for (uint32_t r = 1; r <= 4; r++) {
+            int id = FM1_KEYMAP[r][c];
+            if (id >= BTN_OCT_DOWN && id <= BTN_REC) fm1_led_bg[c] |= (uint8_t)(1u << r);
+            if (r >= 3 && id >= 14) sensed |= 1u << (id - 14);
+        }
+    fm1_led_bg_ns = 2000u;
     sn_cfg.drive = 2;
     sense_init(sensed);
     sense_cal_reset();
@@ -261,23 +285,33 @@ static void app_main(void)
             if (ev.type == EV_OFF) key_event(ev.key, 0);
         }
         uint32_t buttons = fm1_input_edges(&rel);
-        if (buttons & (1u << BTN_OCT_DOWN) && store.octave > -2) store.octave--;
-        if (buttons & (1u << BTN_OCT_UP) && store.octave < 2) store.octave++;
-        if (shown_octave != store.octave || shown_deck != focus) {
-            char label[] = "OXIDE A   HOME:MENU   OCT +0";
+        /* Dispatch the whole pair using the mode at the start of this scan.
+         * A menu press must never transpose the keys or dirty settings. */
+        uint32_t navigating = menu_open || menu_confirm;
+        if (!navigating) {
+            if (buttons & (1u << BTN_OCT_DOWN) && store.octave > -2) store.octave--;
+            if (buttons & (1u << BTN_OCT_UP) && store.octave < 2) store.octave++;
+        }
+        for (uint32_t k = BTN_OCT_DOWN; k <= BTN_REC; k++) {
+            if ((k >= BTN_FX || navigating) && (buttons >> k & 1u)) oxide_ui(OX_BTN_DOWN | k, 0);
+            if (rel >> k & 1u) oxide_ui(OX_BTN_UP | k, 0);
+        }
+        uint32_t mode = menu_open || menu_confirm ? 2u : studio ? 1u : 0u;
+        if (shown_octave != store.octave || shown_deck != focus || shown_mode != mode) {
+            char label[] = "A  HOME:menu  OCT+0";
             if (!full && shown_octave != store.octave) { dirty = 1; changed = fm1_ms; }
             shown_deck = focus;
-            label[6] = focus ? 'B' : 'A';
+            shown_mode = mode;
+            label[0] = focus ? 'B' : 'A';
             shown_octave = store.octave;
+            if (mode) memcpy(label + 8, "exit", 4);
             label[sizeof label - 3] = store.octave < 0 ? '-' : '+';
             label[sizeof label - 2] = (char)('0' + (store.octave < 0 ? -store.octave : store.octave));
-            text(0, 2, 240, 0, label, RGB(255, 182, 90), 1);
-            led(BTN_OCT_DOWN, store.octave < 0);
-            led(BTN_OCT_UP, store.octave > 0);
-        }
-        for (uint32_t k = BTN_FX; k <= BTN_REC; k++) {
-            if (buttons >> k & 1u) oxide_ui(OX_BTN_DOWN | k, 0);
-            if (rel >> k & 1u) oxide_ui(OX_BTN_UP | k, 0);
+            if (mode == 2) copy(label, focus ? "TAPE B    HOME:exit" : "TAPE A    HOME:exit", sizeof label);
+            text(0, 0, 240, OX_MEDIUM, label, RGB(255, 182, 90), 1);
+            led(BTN_HOME, mode != 0);
+            led(BTN_OCT_DOWN, mode == 2 || store.octave < 0);
+            led(BTN_OCT_UP, mode == 2 || store.octave > 0);
         }
         for (uint32_t k = ENC_SELECT; k <= ENC_PRESETS; k++) {
             int32_t clicks = fm1_enc_take(k);

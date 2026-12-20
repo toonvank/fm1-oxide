@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replays tests/mock_host.c's screen log into a video of the FM-1's screen.
-The text is drawn with the firmware's own font (firmware/gen/felucca_font.h: Terminus 16, the big
-font is the same doubled), canvases and boxes as gfx.c does them, so the picture is the 240 x 240 screen pixel for pixel;
+The text is drawn with the firmware's own font (Terminus 16, 24 and 32 pixel sizes),
+canvases and boxes as the panel does them, so the picture is the 240 x 240 screen pixel for pixel;
 it is scaled 3x with hard pixel edges and a caption says what is being pressed.
   make_screen_video.py LOG.txt OUT_DIR  ->  OUT_DIR/frame_#####.png and OUT_DIR/../oxide_screen.mp4"""
 import re, subprocess, sys
@@ -23,14 +23,24 @@ def glyph(ch):
     return c - FIRST
 
 def text_width(s, big):
+    if big == 2: return 12 * len(s)
     return sum(ADV[glyph(c)] << (1 if big else 0) for c in s)
 
 def rgb(c): return ((c >> 11 & 31) * 255 // 31, (c >> 5 & 63) * 255 // 63, (c & 31) * 255 // 31)
 
 def draw_glyphs(d, x, y, s, big, colour):
     k = 1 if big else 0
-    for ch in s:
+    for ch in s.upper() if big == 1 else s:
         gi = glyph(ch); w = BW[gi]; bpr = (w + 7) // 8; base = OFF[gi]
+        if big == 2:
+            for gy in range(16):
+                row = DATA[base + 2*gy] << 8 | DATA[base + 2*gy + 1]
+                for gx in range(8):
+                    if row & (0x2000 >> gx):
+                        u, v = x + gx*3//2, y + gy*3//2
+                        d.rectangle((u, v, u+1, v+1), fill=colour)
+            x += 12
+            continue
         for gy in range(H_S << k):
             for gx in range(w << k):
                 u = gx >> k
@@ -52,7 +62,7 @@ for ln in open(log):
         x, y, w, h, c = map(int, a.split()); d.rectangle([x, y, x + w - 1, y + h - 1], fill=rgb(c))
     elif op == "T":
         x, y, w, big, fg, ce, s = a.split(" ", 6); x, y, w, big, fg, ce = map(int, (x, y, w, big, fg, ce))
-        hh = 32 if big else 16
+        hh = (16, 32, 24)[big]
         d.rectangle([x, y, x + w - 1, y + hh - 1], fill=(0, 0, 0))          # the box is cleared to black first
         if s.startswith("CPU "): s = "CPU --"          # a laptop's clock says nothing about the chip: read it on the unit
         tw = text_width(s, big)

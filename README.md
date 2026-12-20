@@ -3,12 +3,11 @@
 [![Try in browser](docs/media/try.svg)][emu]
 [![Install on FM-1](docs/media/install.svg)][installer]
 
-**[First loop in 30 seconds](#playing-oxide)** · [Download firmware](https://github.com/toonvank/fm1-oxide/releases/download/v1.3/oxide.fwsc) · [Android companion](#android) · [Release notes](https://github.com/toonvank/fm1-oxide/releases/tag/v1.3)
+**[First loop in 30 seconds](#playing-oxide)** · [Download firmware](https://github.com/toonvank/fm1-oxide/releases/download/v1.4/oxide.fwsc) · [Android companion](#android) · [Release notes](https://github.com/toonvank/fm1-oxide/releases/tag/v1.4)
 
-**[Try the new HOME menu in your browser][preview]** · [How to use it](#home-menu-preview)
+**[New in v1.4: HOME menu, larger text and backlit buttons](#home-menu)**
 
-[emu]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Foxide.fwsc&name=OXIDE%20v1.3#play
-[preview]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Fpreview.fwsc&name=OXIDE%20HOME%20preview#play
+[emu]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Foxide.fwsc&name=OXIDE%20v1.4#play
 [installer]: https://toonvank.github.io/fm1-oxide/install/
 
 **Two tape loops that slowly forget what you played.** OXIDE is standalone firmware for the M-VAVE FM-1.
@@ -37,7 +36,7 @@ an opening phrase keeps finding its way back through different instruments.
 ## Playing OXIDE
 
 **Your first loop, no button combinations.** Open [OXIDE in FM-1 Emulator][emu]
-and press **Start**, or switch on the FM-1. The emulator runs the same v1.3 firmware.
+and press **Start**, or switch on the FM-1. The emulator runs the same v1.4 firmware.
 
 1. **Listen.** With factory settings, a piano plays for seven seconds on tape A, then repeats.
 2. **Keep the sound.** Tap **LFO**. The tape turns blue. It keeps playing but stops wearing out and recording.
@@ -46,7 +45,7 @@ and press **Start**, or switch on the FM-1. The emulator runs the same v1.3 firm
 
 **What next?** Tap **REC** to add your playing to the frozen loop. Tap **LFO**
 again to resume wear and restore the previous REC setting. **PLAY** pauses just
-the selected tape. **HOME + ARP** stops everything. **SAVE** remembers settings;
+the selected tape. **HOME → Tape → Stop all** stops everything. **SAVE** remembers settings;
 [export a tape](#keep-a-tape) to keep the audio after power-off.
 
 Press **SCL** once and play a single key. The other notes of the triad light up alongside it.
@@ -54,30 +53,34 @@ AUTO pulses the keys as it plays. Each playback head lights the notes again as i
 recorded attacks, even in reverse. Quiet gaps stay dark. Pitches outside F3–G5 appear in a
 nearby octave. Tap **GLO** to turn off the extra lights. Keys you press still light up.
 
-For a long wash behind a clear piano, try **ROOM** around 40. Hold **GLO** and turn **ROOM**
-to set **TAIL** to 22 seconds. Turn TAIL back down to zero to let ROOM choose the decay again.
+For a long wash behind a clear piano, try **ROOM** around 40. Open **HOME → Studio knobs**,
+turn **SELECT** to **Loop & FX** and set **K4 Tail** to 22 seconds. Turn it back down to zero
+to let ROOM choose the decay again.
 
-### HOME menu preview
+### HOME menu
 
-[Open the preview][preview] and press **Start**. The browser installer above still installs
-the stable **v1.3** release. The menu is in the preview build from `main`.
+**Tap HOME. Turn SELECT to browse. Press OCT+ to open or choose, OCT− to go back.**
+Tap HOME to exit. Both tapes keep running while you browse. The octave buttons
+change pitch again when you return to playing.
 
-**Tap HOME → turn SELECT → press EDIT.** The highlighted action tells you what it does
-and shows its shortcut. Tap HOME to go back. Both tapes keep running while you browse.
+[![OXIDE screens: HOME pages, recording and erasing, and confirmation before clearing tape A](docs/media/oxide-home.png)][emu]
 
-[![OXIDE screens: switching to tape B, adjusting Fragility in Studio, and confirming a clear on tape A](docs/media/oxide-home.png)][preview]
+- **Tape → Switch to tape B.** Play a few notes while the piano on A keeps looping.
+  **Freeze tape** pauses wear and recording. **Stop all** silences both tapes.
+- **Record / erase → Clear tape.** Check the tape letter, then press **OCT+** again
+  within four seconds to start blank. **OCT−** or **HOME** cancels. To rub out just
+  part of the recording, choose **Erase section**, then hold **OCT+** while it passes.
+  **Save settings** keeps your controls; use [USB export](#keep-a-tape) for audio.
+- **Studio knobs.** Turn **SELECT** to change pages, **K1–K4** to adjust the four
+  labelled values and **HOME** to exit. See [all eleven pages](#studio).
+- **Keys & Auto.** Choose a chord, sustain notes, lock a phrase or start Journey.
+- **Mix & effects.** Mute, solo, change the playback sound or hold the reverb.
+- **Copy / combine.** Mirror a recording or merge both tapes with or without effects.
 
-- **Try it:** select **Switch to tape B**, press **EDIT**, then play a few notes.
-  The piano on A keeps looping. Open HOME again and choose **Switch to tape A** to go back.
-- **Explore a sound:** choose **Open Studio**. Turn **SELECT** to browse the seven pages.
-  Each knob has its own numbered row. Turn one to see what it changes.
-- **Keep a take:** **Freeze tape** stops wear and turns recording off. **Play backwards**
-  reverses playback. **Save settings** keeps your controls; use [USB export](#keep-a-tape) for audio.
-- **Start over:** **Clear tape** shows which recording you're about to erase.
-  Press **EDIT** again to confirm, or **HOME** to cancel. **Stop all** silences both decks without erasing them.
-
-Hold **HOME** or **GLO** to see its shortcuts. Release without pressing anything to
-return. A short tap on **GLO** still toggles key lights. The v1.3 shortcuts below also work in the preview.
+All **14 panel buttons** glow in the dark. Active controls light up more brightly.
+Tap **GLO** to toggle the extra note lights independently. **ENV** always controls
+sustain, even with HOME held. **EDIT** locks the phrase. Hold **HOME** or **GLO**
+to see optional shortcuts.
 
 ## Dual tape
 
@@ -107,8 +110,8 @@ the blue **TP** meter shows tape playback, and the two bars between the reels sh
 **To stop everything**, hold **HOME** and tap **ARP**. Both tapes stop in place. Journey,
 AUTO, queued replacements, held notes, room tails and background sound stop too. A print
 already underway finishes silently. Tap **PLAY** to restart the selected tape in MANUAL.
-**To start blank**, hold **HOME** and tap **ENV twice** within four seconds. Check the
-deck letter after the first tap. Only that deck clears, with REC on and BLEED off.
+**To start blank**, choose **HOME → Record / erase → Clear tape**. Check the deck
+letter and press **OCT+** again within four seconds. Only that deck clears, with REC on and BLEED off.
 
 Each deck holds 8 seconds at 11.025 kHz or 16 seconds at half speed (LP). The two recordings
 use 8-bit logarithmic storage with rounding-error feedback. **SAVE** remembers both sets
@@ -220,8 +223,8 @@ finish their laps. The opening phrase memory lives only in the running instrumen
 
 ## Studio
 
-Press **GLO + EDIT** to enter or leave. Turn **SELECT** to change page. On v1.3, read the bottom two
-rows left to right, then top to bottom. In the [preview][preview], read K1–K4 down the screen. **GLO + PLAY** switches
+Choose **HOME → Studio knobs** to enter, then tap **HOME** to leave. Turn **SELECT** to change
+page and read K1–K4 down the screen. **GLO + EDIT** toggles Studio and **GLO + PLAY** switches
 decks without closing the editor. PRESETS still changes the sound.
 
 | Page | KNOB1 | KNOB2 | KNOB3 | KNOB4 |
@@ -233,6 +236,10 @@ decks without closing the editor. PRESETS still changes the sound.
 | 5 SPACE | Shift | Smear | Far | Ring |
 | 6 INPUT | Tone | Added attack | Release | Detune ±50 cents |
 | 7 FEEL | Nostalgia | Distance | Fragility | Loneliness |
+| 8 LEVELS | Tape volume | Pan | Instrument input | Level fade time |
+| 9 TAPE WEAR | Stock | Pattern | Curve | Wear |
+| 10 LOOP & FX | Cut length | Start | Echo | Reverb tail |
+| 11 JOURNEY | Scene | Stage duration | Tonic | Scale |
 
 **Input.** Page 6 follows PRESETS. Each of the 14 instruments has one set of controls shared
 across A and B. Tone changes sample brightness or the balance of the synth's two layers.
@@ -494,7 +501,7 @@ To compare patterns on a saved take, run:
 | HOME + REC twice | Wet bounce through DIRT and ROOM, freeing the other tape |
 | HOME + FX twice | Mirror the selected take onto the other deck in reverse, overwriting it |
 | HOME + EDIT / SCL | Cycle [tape personalities](#tape-personalities) / return to PLAIN |
-| HOME + ENV twice | Clear only the selected deck and start a blank manual take |
+| HOME → Record / erase → Clear tape | Clear the selected deck after confirming with OCT+ |
 | HOME + ARP | Stop both tapes, Journey, AUTO, pending SEQ, voices, room and background |
 | HOME + ALGORITHM / KNOB1 | Choose a [Journey](#journey) scene / set stage duration |
 | GLO + ARP | Twice to start Journey and replace both tapes; once to stop between prints |
@@ -511,7 +518,8 @@ To compare patterns on a saved take, run:
 | FX | Reverse both playback heads. Recording continues forward |
 | ENV | Toggle sustain. MIDI CC 64 also works |
 | HOME (hold) | Show deck and scene settings. See [performance shortcuts](#performance-shortcuts) for mute, solo, splice and erase |
-| OCT− / OCT+ | Shift the keyboard down or up an octave |
+| HOME (tap) | Open the [HOME menu](#home-menu) or exit to the tape view |
+| OCT− / OCT+ | Shift the keyboard down or up an octave; in the menu, go back / choose |
 | SAVE | Save settings including echo, lights, voicing, tonic and decay |
 
 Chords work on the panel and over MIDI. Out-of-scale triggers move down to the nearest scale note.
@@ -633,7 +641,7 @@ builds the physical model if the file is absent. To choose another piano or outp
 
 **[Install OXIDE in the browser][installer]** using FM-1 Dock in desktop Chrome or Edge.
 This replaces the current firmware. Back up your instrument and connect one charged FM-1
-with a USB data cable. Click **Install OXIDE v1.3 on my FM-1**, allow MIDI with SysEx,
+with a USB data cable. Click **Install OXIDE v1.4 on my FM-1**, allow MIDI with SysEx,
 check the device and confirm. Keep the tab open and the FM-1 connected until it restarts.
 
 **Command line:** download [oxide.fwsc from the latest release](https://github.com/toonvank/fm1-oxide/releases/latest/download/oxide.fwsc)

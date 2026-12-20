@@ -90,7 +90,7 @@ static void track_window(const tape_view_t *v, uint32_t d, int32_t top, int32_t 
         H->cv_rect(x, pad, 1, height - 2 * pad, tint(TRACK_BG, colour, 32u - 2u * frac + lift));
         if (frac) H->cv_rect(x + 1, pad, 1, height - 2 * pad, tint(TRACK_BG, colour, 2u * frac + lift));
     }
-    if (height <= 40 && height >= 20 && first < 13) {
+    if (height <= 40 && height >= 18 && first < 13) {
         H->cv_rect(1 - first, mid - 9, 12, 18, d == focus ? OX_RGB(240, 169, 80) : OX_RGB(103, 116, 128));
         H->cv_text(3 - first, mid - 8, 0, d ? "B" : "A", 0);
     }
@@ -157,19 +157,19 @@ static void draw_track(uint32_t d, int32_t top, int32_t height, uint32_t repaint
     }
 }
 
-static void draw_strip(uint32_t full)
+static void draw_strip(uint32_t full, int32_t height)
 {
     /* A second take opens a lane; after a bounce the surviving lane grows
      * into the freed space. Slide the boundary, not the audio positions. */
     static int32_t boundary;
-    int32_t target = OTHER.recorded ? 32 : focus ? 0 : 64;
+    int32_t target = OTHER.recorded ? height / 2 : focus ? 0 : height;
     int32_t old = boundary;
     if (full) boundary = target;
     else boundary += clampi(target - boundary, -8, 8);
     uint32_t repaint = full || boundary != old;
     if (boundary) draw_track(0, 0, boundary, repaint);
     else view[0].n = 0;
-    if (boundary < 64) draw_track(1, boundary, 64 - boundary, repaint);
+    if (boundary < height) draw_track(1, boundary, height - boundary, repaint);
     else view[1].n = 0;
     invalidate_view = 0;
 }
@@ -355,7 +355,7 @@ static void draw_transport(uint32_t now, uint32_t full)
     }
     /* Stagger transfers so the key scanner gets a turn between canvases. */
     if (full || (now - last_strip >= VIEW_MS && now - last_strip >= now - last_reels)) {
-        draw_strip(full);
+        draw_strip(full, 64);
         last_strip = now;
     } else if (now - last_reels >= VIEW_MS) {
         draw_reels(now - last_reels);

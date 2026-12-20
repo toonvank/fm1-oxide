@@ -3,7 +3,7 @@
 import sys
 from PIL import Image, ImageDraw, ImageFont
 def rgb(c): return ((c >> 11 & 31) * 255 // 31, (c >> 5 & 63) * 255 // 63, (c & 31) * 255 // 31)
-f16 = ImageFont.load_default(size=16); f32 = ImageFont.load_default(size=30)
+fonts = [ImageFont.load_default(size=n) for n in (16, 30, 22)]
 img = Image.new("RGB", (240, 240), (0, 0, 0)); d = ImageDraw.Draw(img); cv = None
 for ln in open(sys.argv[1]):
     p = ln.rstrip("\n").split(" ", 1); op = p[0]; a = p[1] if len(p) > 1 else ""
@@ -11,8 +11,8 @@ for ln in open(sys.argv[1]):
         x, y, w, h, c = map(int, a.split()); d.rectangle([x, y, x + w - 1, y + h - 1], fill=rgb(c))
     elif op == "T":
         x, y, w, big, fg, ce, s = a.split(" ", 6); x, y, w, big, fg, ce = map(int, (x, y, w, big, fg, ce))
-        font = f32 if big else f16
-        d.rectangle([x, y, x + w - 1, y + (32 if big else 18)], fill=(0, 0, 0))
+        font = fonts[big]
+        d.rectangle([x, y, x + w - 1, y + (16, 32, 24)[big] - 1], fill=(0, 0, 0))
         tw = d.textlength(s, font=font); d.text((x + (w - tw) / 2 if ce else x, y), s, font=font, fill=rgb(fg))
     elif op == "CB":
         w, h, bg = map(int, a.split()); cv = Image.new("RGB", (w, h), rgb(bg)); cd = ImageDraw.Draw(cv)

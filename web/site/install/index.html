@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install OXIDE · FM-1 Dock installer</title>
+  <style>
+    body { max-width: 38rem; margin: 8vh auto; padding: 0 1.2rem; font: 1.1rem/1.55 system-ui; color: #202124; background: #f5f4ee }
+    a { color: inherit; text-underline-offset: .2em }
+    h1 { margin-bottom: 0; letter-spacing: -.04em }
+    #installer { margin: 2rem 0; padding: 1.5rem; border-radius: .6rem; color: white; background: #202124 }
+    button { font: bold 1rem system-ui; padding: .9rem 1rem; border: 0; border-radius: .3rem; background: #ffb65a; cursor: pointer }
+    button:disabled { opacity: .65; cursor: default }
+    progress { width: 100%; margin-top: 1rem; accent-color: #ffb65a }
+    .fm1-install-note, footer { font-size: .95rem }
+  </style>
+</head>
+<body>
+  <a href="../">Try in FM-1 Emulator</a>
+  <h1>OXIDE for the M-VAVE FM-1</h1>
+  <p>This replaces the current firmware. Back up your instrument, then connect one charged FM-1 with a USB data cable. Allow MIDI with SysEx and check the device before confirming.</p>
+  <div id="installer">Loading the FM-1 Dock installer…</div>
+  <p>After restart, let the piano play for seven seconds. Press <b>LFO</b> to keep the loop from wearing out, then play over it.</p>
+  <p><a href="https://github.com/toonvank/fm1-oxide#playing-oxide">First loop</a> ·
+     <a href="https://github.com/toonvank/fm1-oxide#install">Installation &amp; recovery</a> ·
+     <a href="https://github.com/toonvank/fm1-oxide/releases/tag/v1.3">Download &amp; checksum</a></p>
+  <footer>Installer: <a href="https://github.com/joakimeriksson/fm1-dock/tree/2358f4f54eb515f7dc9096b0ee8c732c1b96ac8e/docs/install">fm1-dock</a> by Joakim Eriksson, based on Felucca ·
+    <a href="https://github.com/toonvank/fm1-oxide/blob/main/LICENSING.md">GPL-3.0-only &amp; credits</a></footer>
+  <script type="module">
+    import { FIRMWARES, installButton } from "./fm1install.js";
+    FIRMWARES.oxide = { name: "OXIDE" };
+    installButton(document.getElementById("installer"), "oxide");
+  </script>
+</body>
+</html>

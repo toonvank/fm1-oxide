@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190" height="44" viewBox="0 0 190 44">
+  <rect width="189" height="43" x=".5" y=".5" fill="#202124" stroke="#828282" rx="6"/>
+  <path fill="none" stroke="#ffb65a" stroke-width="2" d="M24 13v13m-6-6 6 6 6-6m-15 6v5h18v-5"/>
+  <text x="44" y="28" fill="#fff" font-family="Arial,sans-serif" font-weight="bold" font-size="16">Install on FM-1</text>
+</svg>

@@ -1,5 +1,13 @@
 # OXIDE for the M-VAVE FM-1
 
+[![Try in browser](docs/media/try.svg)][emu]
+[![Install on FM-1](docs/media/install.svg)][installer]
+
+**[First loop in 30 seconds](#playing-oxide)** · [Download firmware](https://github.com/toonvank/fm1-oxide/releases/download/v1.3/oxide.fwsc) · [Android companion](#android) · [Release notes](https://github.com/toonvank/fm1-oxide/releases/tag/v1.3)
+
+[emu]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Foxide.fwsc&name=OXIDE%20v1.3#play
+[installer]: https://toonvank.github.io/fm1-oxide/install/
+
 **Two tape loops that slowly forget what you played.** OXIDE is standalone firmware for the M-VAVE FM-1.
 
 [![OXIDE Motion on the FM-1: two waveforms, turning reels and stereo meters as the piano freezes and reverses over a choir loop](docs/media/oxide-motion.gif)](docs/media/oxide-motion.mp4)
@@ -25,9 +33,18 @@ an opening phrase keeps finding its way back through different instruments.
 
 ## Playing OXIDE
 
-Let AUTO record a phrase. When the loop has worn down to a sound you want to keep, press **LFO**.
-The tape turns blue and keeps playing. Play over it freely, or press **REC** to overdub.
-Press **LFO** again to resume the decay and restore the previous REC setting.
+**Your first loop, no button combinations.** Open [OXIDE in FM-1 Emulator][emu]
+and press **Start**, or switch on the FM-1. The emulator runs the same v1.3 firmware.
+
+1. **Listen.** With factory settings, a piano plays for seven seconds on tape A, then repeats.
+2. **Keep the sound.** Tap **LFO**. The tape turns blue. It keeps playing but stops wearing out and recording.
+3. **Play over it.** Turn **PRESETS** to choose a sound. Play the keys or use `A W S E D F T G Y H U J K` in the browser. The piano stays on tape.
+4. **Try it backwards.** Tap **FX** to reverse the loop, then tap it again to go forward.
+
+**What next?** Tap **REC** to add your playing to the frozen loop. Tap **LFO**
+again to resume wear and restore the previous REC setting. **PLAY** pauses just
+the selected tape. **HOME + ARP** stops everything. **SAVE** remembers settings;
+[export a tape](#keep-a-tape) to keep the audio after power-off.
 
 Press **SCL** once and play a single key. The other notes of the triad light up alongside it.
 AUTO pulses the keys as it plays. Each playback head lights the notes again as it reaches their
@@ -589,9 +606,13 @@ builds the physical model if the file is absent. To choose another piano or outp
 
 ## Install
 
-Download [oxide.fwsc from the latest release](https://github.com/toonvank/fm1-oxide/releases/latest/download/oxide.fwsc)
-and save it as `out/oxide.fwsc`, or build it above. This replaces the existing firmware.
-Back up first and keep the unit powered and connected until it restarts. With `mido` and
+**[Install OXIDE in the browser][installer]** using FM-1 Dock in desktop Chrome or Edge.
+This replaces the current firmware. Back up your instrument and connect one charged FM-1
+with a USB data cable. Click **Install OXIDE v1.3 on my FM-1**, allow MIDI with SysEx,
+check the device and confirm. Keep the tab open and the FM-1 connected until it restarts.
+
+**Command line:** download [oxide.fwsc from the latest release](https://github.com/toonvank/fm1-oxide/releases/latest/download/oxide.fwsc)
+and save it as `out/oxide.fwsc`, or build it above. With `mido` and
 `python-rtmidi` installed, connect the FM-1 by USB and run:
 
     python3 tools/fm1_install.py out/oxide.fwsc
@@ -601,7 +622,7 @@ The installer checks the package and asks before writing. After restart the USB 
 with M-VAVE's FM1 Workbench.
 
 For USB recovery, hold **OCT−** while powering on until **OXIDE USB RESCUE** appears.
-Run the same installer command. Rescue starts the updater without starting the audio engine.
+Use the same installer. Rescue starts the updater without starting the audio engine.
 
 ## Tests
 

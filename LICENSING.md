@@ -18,6 +18,11 @@ The source snapshot was [fm1-dock at a974eb9](https://github.com/joakimeriksson/
 - Power supply startup, core hold and debug support: Kerem Kilic (Ellic Studio,
   [Melodee](https://github.com/keremimo/melodee)), with portions by Leo Kuroshita
   and supply code via w0ts ([Optimist](https://github.com/w0ts/optimist)).
+- Browser installer: `web/build.py` downloads `dock.js`, `install/ports.js`,
+  `install/fm1ota.js` and `install/fm1install.js` unchanged from Joakim Eriksson's
+  [fm1-dock at 2358f4f](https://github.com/joakimeriksson/fm1-dock/tree/2358f4f54eb515f7dc9096b0ee8c732c1b96ac8e/docs),
+  GPL-3.0-only. The Web MIDI updater is based on Felucca, Copyright (C) 2026
+  Leo Kuroshita (@kurogedelic), Hügelton Instruments.
 
 ## Other material
 

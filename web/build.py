@@ -15,6 +15,8 @@ site = root / "out/site"
 if site.exists():
     shutil.rmtree(site)
 shutil.copytree(root / "web/site", site)
+# The tutorial video lives in docs/media (the README's copy); the site plays it, GitHub's file view can't.
+shutil.copyfile(root / "docs/media/oxide-tutorial.mp4", site / "tutorial/oxide-tutorial.mp4")
 
 
 def download(url, digest, path):

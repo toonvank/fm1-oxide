@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OXIDE tutorial · M-VAVE FM-1</title>
+  <meta name="description" content="How to play OXIDE on the M-VAVE FM-1, in eight captioned steps.">
+  <style>
+    body { max-width: 68rem; margin: 5vh auto; padding: 0 1.2rem; font: 1.05rem/1.55 system-ui; color: #e8e8ec; background: #111114 }
+    a { color: #ffb65a; text-underline-offset: .2em }
+    h1 { margin: 0 0 .2rem; letter-spacing: -.03em; color: #ffaa46 }
+    video { width: 100%; border-radius: .5rem; background: black; margin: 1.2rem 0 }
+    ol { columns: 2; padding-left: 1.4rem }
+    button { font: inherit; color: inherit; background: none; border: 0; padding: .1rem 0; cursor: pointer; text-align: left }
+    button:hover { color: #ffb65a }
+    time { color: #9a9aa3; font-variant-numeric: tabular-nums; margin-right: .5rem }
+    small { color: #9a9aa3 }
+  </style>
+</head>
+<body>
+  <h1>How to play OXIDE</h1>
+  <div>Two tape loops that slowly wear out, for the M-VAVE FM-1. Eight steps, 2:45, with sound.</div>
+  <video id="v" controls preload="metadata" poster="poster.jpg" src="oxide-tutorial.mp4"></video>
+  <ol id="ch">
+    <li><button data-t="0"><time>0:00</time>Switch on and listen</button></li>
+    <li><button data-t="10"><time>0:10</time>LIFE and WEAR</button></li>
+    <li><button data-t="23"><time>0:23</time>Freeze the tape</button></li>
+    <li><button data-t="29"><time>0:29</time>Play over the loop</button></li>
+    <li><button data-t="57"><time>0:57</time>Record a layer</button></li>
+    <li><button data-t="75"><time>1:15</time>A second tape</button></li>
+    <li><button data-t="101"><time>1:41</time>The HOME menu</button></li>
+    <li><button data-t="128"><time>2:08</time>Bounce and keep</button></li>
+  </ol>
+  <p><a href="../">Try it in the FM-1 Emulator</a> · <a href="../install/">Install on your FM-1</a> ·
+     <a href="https://github.com/toonvank/fm1-oxide#playing-oxide">Full manual</a> ·
+     <a href="oxide-tutorial.mp4" download>Download the video</a></p>
+  <p><small>Recorded in <a href="https://github.com/joakimeriksson/fm1-emu">fm1-emu</a> running the v1.4 release firmware.
+     The sound is what the firmware plays; there is no real hardware in the picture.</small></p>
+  <script>
+    const v = document.getElementById('v');
+    for (const b of document.querySelectorAll('#ch button'))
+      b.onclick = () => { v.currentTime = +b.dataset.t; v.play(); };
+  </script>
+</body>
+</html>

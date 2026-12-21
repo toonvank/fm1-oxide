@@ -1,8 +1,11 @@
 {
   "verify": "hub-b733df3b",
-  "displayname": "OXIDE",
-  "what": "Two tape loops that slowly forget what you played. Play one of 14 instruments, let OXIDE compose a phrase or load a recording over USB. Freeze one loop while the other wears away, reverse it or bounce both onto one tape.",
-  "kinds": ["synth"],
+  "what": "Two tape loops that slowly forget what you played. Play 14 instruments, let AUTO compose a phrase or load your own recording. Freeze, reverse or bounce the tapes from the HOME menu, or let Journey and Endless play a slowly changing piece by themselves.",
+  "kinds": [
+    "synth"
+  ],
+  "play": "https://toonvank.github.io/fm1-oxide/",
+  "cheat": "https://github.com/toonvank/fm1-oxide#controls",
   "image": "docs/media/oxide-card.png",
   "color": "#FFB65A",
   "video": "https://raw.githubusercontent.com/toonvank/fm1-oxide/main/docs/media/oxide-motion.mp4",

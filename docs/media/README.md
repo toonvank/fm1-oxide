@@ -9,15 +9,15 @@ that follows the README. Remake it with `tools/make_tutorial.py` (`--chapters` p
 
 ## Motion
 
-[![The FM-1 playing two loops in OXIDE Motion](oxide-motion.gif)](oxide-motion.mp4)
+[![The FM-1 playing two loops in OXIDE Motion](oxide-motion.gif)](https://toonvank.github.io/fm1-oxide/media/oxide-motion.mp4)
 
-[Full panel with sound · 28 s](oxide-motion.mp4) · [Original vs. Motion · 28 s](oxide-motion-compare.mp4)
+[Full panel with sound · 28 s](https://toonvank.github.io/fm1-oxide/media/oxide-motion.mp4) · [Original vs. Motion · 28 s](https://toonvank.github.io/fm1-oxide/media/oxide-motion-compare.mp4)
 
 The [fm1-emu](https://github.com/joakimeriksson/fm1-emu) capture follows a piano on A and a choir on B.
 At **0:08** the piano freezes, at **0:10** it reverses, and at **0:12** its motor coasts to a stop.
 At **0:18** a wet bounce begins. Watch the red print head travel backwards as the two tapes become one.
 
-[![Original and Motion transports running side by side](oxide-motion-compare.gif)](oxide-motion-compare.mp4)
+[![Original and Motion transports running side by side](oxide-motion-compare.gif)](https://toonvank.github.io/fm1-oxide/media/oxide-motion-compare.mp4)
 
 Both builds received the same timed controls. AUTO generated a different phrase in each run.
 The comparison uses Motion's stereo audio. The GIFs are silent excerpts at 25 frames per second.
@@ -26,7 +26,7 @@ The Motion firmware used for these captures has SHA-256
 
 ## v1.1 archive
 
-[![OXIDE demo](oxide-demo.gif)](oxide-demo.mp4)
+[![OXIDE demo](oxide-demo.gif)](https://toonvank.github.io/fm1-oxide/media/oxide-demo.mp4)
 
 *Click for the full film with sound (80 s, mp4).*
 

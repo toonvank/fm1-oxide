@@ -12,9 +12,9 @@
 
 **Two tape loops that slowly forget what you played.** OXIDE is standalone firmware for the M-VAVE FM-1.
 
-[![OXIDE Motion on the FM-1: two waveforms, turning reels and stereo meters as the piano freezes and reverses over a choir loop](docs/media/oxide-motion.gif)](docs/media/oxide-motion.mp4)
+[![OXIDE Motion on the FM-1: two waveforms, turning reels and stereo meters as the piano freezes and reverses over a choir loop](docs/media/oxide-motion.gif)](https://toonvank.github.io/fm1-oxide/media/oxide-motion.mp4)
 
-**[Watch with sound · 28 seconds](docs/media/oxide-motion.mp4)** · [Original vs. Motion](docs/media/oxide-motion-compare.mp4)
+**[Watch with sound · 28 seconds](https://toonvank.github.io/fm1-oxide/media/oxide-motion.mp4)** · [Original vs. Motion](https://toonvank.github.io/fm1-oxide/media/oxide-motion-compare.mp4)
 
 *Recorded in [fm1-emu](https://github.com/joakimeriksson/fm1-emu). Listen for the choir continuing when the piano reel stops. The last lap prints both tapes and the reverb onto A.*
 
@@ -543,9 +543,9 @@ restarts. The recording itself lives in RAM.
 
 ### Reading the moving tape
 
-[![Side-by-side emulator capture: original reels on the left and Motion's rotating spokes, moving tape and meters on the right](docs/media/oxide-motion-compare.gif)](docs/media/oxide-motion-compare.mp4)
+[![Side-by-side emulator capture: original reels on the left and Motion's rotating spokes, moving tape and meters on the right](docs/media/oxide-motion-compare.gif)](https://toonvank.github.io/fm1-oxide/media/oxide-motion-compare.mp4)
 
-[Watch the comparison with sound](docs/media/oxide-motion-compare.mp4) · The same panel gestures drive both builds.
+[Watch the comparison with sound](https://toonvank.github.io/fm1-oxide/media/oxide-motion-compare.mp4) · The same panel gestures drive both builds.
 In the emulator the reels went from about 10 updates per second to 24–25.
 
 The reels follow the selected tape's speed and playback direction. The smaller reel spins faster.

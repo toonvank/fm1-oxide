@@ -15,7 +15,11 @@ site = root / "out/site"
 if site.exists():
     shutil.rmtree(site)
 shutil.copytree(root / "web/site", site)
-# The tutorial video lives in docs/media (the README's copy); the site plays it, GitHub's file view can't.
+# The videos live in docs/media; the README links to the site's copies, because GitHub's file view
+# won't play large videos. The tutorial page plays its own copy.
+(site / "media").mkdir()
+for video in (root / "docs/media").glob("*.mp4"):
+    shutil.copyfile(video, site / "media" / video.name)
 shutil.copyfile(root / "docs/media/oxide-tutorial.mp4", site / "tutorial/oxide-tutorial.mp4")
 
 

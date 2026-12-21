@@ -1,5 +1,12 @@
 # OXIDE in pictures
 
+## Tutorial
+
+[![OXIDE tutorial](oxide-tutorial.gif)](oxide-tutorial.mp4)
+
+[Full tutorial with sound · 2:45](oxide-tutorial.mp4). The v1.4 release firmware in fm1-emu, played by a script
+that follows the README. Remake it with `tools/make_tutorial.py` (`--chapters` prints YouTube chapter markers).
+
 ## Motion
 
 [![The FM-1 playing two loops in OXIDE Motion](oxide-motion.gif)](oxide-motion.mp4)

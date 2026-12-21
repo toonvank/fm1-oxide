@@ -3,7 +3,7 @@
 [![Try in browser](docs/media/try.svg)][emu]
 [![Install on FM-1](docs/media/install.svg)][installer]
 
-**[First loop in 30 seconds](#playing-oxide)** · [Download firmware](https://github.com/toonvank/fm1-oxide/releases/download/v1.4/oxide.fwsc) · [Android companion](#android) · [Release notes](https://github.com/toonvank/fm1-oxide/releases/tag/v1.4)
+**[First loop in 30 seconds](#playing-oxide)** · [Video tutorial](docs/media/oxide-tutorial.mp4) · [Download firmware](https://github.com/toonvank/fm1-oxide/releases/download/v1.4/oxide.fwsc) · [Android companion](#android) · [Release notes](https://github.com/toonvank/fm1-oxide/releases/tag/v1.4)
 
 **[New in v1.4: HOME menu, larger text and backlit buttons](#home-menu)**
 
@@ -34,6 +34,14 @@ Or let [Journey](#journey) do the playing, slowing and bouncing. In [Endless](#e
 an opening phrase keeps finding its way back through different instruments.
 
 ## Playing OXIDE
+
+[![Tutorial: the FM-1 panel with the pressed control ringed, a chapter list and a caption for each step](docs/media/oxide-tutorial.gif)](docs/media/oxide-tutorial.mp4)
+
+**[Watch the tutorial with sound · 2:45](docs/media/oxide-tutorial.mp4)**: eight steps, from switching on to
+bouncing two tapes. The control being used is ringed on the panel and every step is captioned.
+Chapters: 0:00 listen · 0:10 LIFE and WEAR · 0:23 freeze · 0:29 play over the loop ·
+0:57 record a layer · 1:15 a second tape · 1:41 HOME menu · 2:08 bounce and keep.
+*Recorded in fm1-emu running the v1.4 release; made by `tools/make_tutorial.py`.*
 
 **Your first loop, no button combinations.** Open [OXIDE in FM-1 Emulator][emu]
 and press **Start**, or switch on the FM-1. The emulator runs the same v1.4 firmware.

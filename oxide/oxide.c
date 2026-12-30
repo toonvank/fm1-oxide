@@ -6,7 +6,7 @@
  *
  *   KNOB1 LIFE   KNOB2 WEAR   KNOB3 DIRT   KNOB4 ROOM     SELECT loop length    ALGORITHM scale    PRESETS sound
  *   REC record on/off   PLAY tape start/stop   SEQ queue/cancel new tape   ARP auto play on/off   LFO freeze the wear
- *   SCL chord voicing   GLO key lights   GLO + ALGORITHM tonic   GLO + ROOM tail   GLO + SELECT echo
+ *   SCL chord voicing   GLO other tape   GLO + ALGORITHM tonic   GLO + ROOM tail   GLO + SELECT echo
  *   GLO + LIFE stock   GLO + WEAR pattern   GLO + DIRT wear curve   GLO + PRESETS input level
  *   EDIT lock phrase   FX reverse playback   ENV sustain pedal   SAVE keep the settings
  * The screen shows two reels that turn with the tape, the tape band with its holes going past the head, and the
@@ -78,7 +78,6 @@ static void enqueue(uint32_t key, uint32_t value)
 static void panic(ox_t *o)
 {
     uint32_t i;
-    for (i = 0; i < OX_NV; i++) if (o->v[i].live && o->v[i].stage) o->v[i].stage = 3;
     for (i = 0; i < OX_NPV; i++) if (o->pv[i].live && o->pv[i].stage) o->pv[i].stage = 2;
 }
 
@@ -108,7 +107,8 @@ static void drain_events(void)
 static const char *const SCALE_NAME[8] = {"AUTO", "DORIAN", "MINOR", "PHRYGIAN", "LYDIAN", "PENTA", "WHOLE", "MAJOR"};
 static const char *const NOTE_NAME[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
 static const char *const CHORD_NAME[] = {"SINGLE", "TRIAD", "SEVENTH", "OPEN"};
-static const char *const STOCK_NAME[] = {"CLASSIC", "FERRIC", "CHROME", "METAL", "CRINKLE"};
+static const char *const STOCK_NAME[] = {"CLASSIC", "FERRIC", "CHROME", "METAL", "CRINKLE", "CLEAN"};
+_Static_assert(sizeof STOCK_NAME / sizeof STOCK_NAME[0] == OX_STOCKS, "a name per stock");
 static const char *const PATTERN_NAME[] = {"SCATTER", "MIST", "BLOOM", "SPLICE", "SHRED"};
 static const char *const CURVE_NAME[] = {"NATURAL", "STEADY", "EARLY", "LATE"};
 static uint32_t glo, lights_off, usb_hint;
@@ -562,7 +562,7 @@ static void release_mix(ox_t *dst, ox_t *src)
     dst->drop_len = dst->drop_pos = 0;
     dst->f = dst->quant_error = dst->dec_acc = dst->lp1 = 0.0f;
     for (uint32_t i = 0; i < 3; i++) dst->head_lp[i] = 0.0f;
-    for (uint32_t i = 0; i < OX_NPV; i++) dst->pv[i].stage = 0;
+    ox_silence_voices(dst);
     dst->ev_next = dst->ev_n = 0;
     ox_import(src, 0, OX_DEC);
     src->bleed = src->pitch = src->slip = 0;
@@ -610,8 +610,7 @@ static void stop_all(void)
         o->spd = o->player_gain = o->erase_mix = o->dec_acc = o->follow = 0.0f;
         o->dec_n = o->key_lights = o->ev_next = o->ev_n = 0;
         o->live_peak = o->input_peak = o->playback_peak = 0.0f;
-        for (uint32_t i = 0; i < OX_NPV; i++) o->pv[i].stage = 0;
-        for (uint32_t i = 0; i < OX_NV; i++) o->v[i].stage = 0;
+        ox_silence_voices(o);
         for (uint32_t i = 0; i < OX_KEYS; i++) o->pulse[i] = 0;
         MASTER.crush_hold[d] = MASTER.far_lp[d] = 0.0f;
         meter_peak[d] = 0;
@@ -787,10 +786,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
         return;
     }
     if (kind == OX_BTN_UP && id == BTN_GLO) {
-        if (glo == 1u && now - glo_since < HOLD_MS) {
-            lights_off ^= 1u;
-            popup(lights_off ? "KEY LIGHTS OFF" : "KEY LIGHTS ON", 0, 0);
-        }
+        if (glo == 1u && now - glo_since < HOLD_MS) switch_tape(now);
         glo = 0;
     }
     if (kind == OX_TURN) {
@@ -975,6 +971,12 @@ void oxide_ui(uint32_t ev, int32_t arg)
                 pop_until = arm_until = now + 4000u;
                 return;
             }
+            if (a->layer == LIGHTS_ACTION) {
+                lights_off ^= 1u;
+                popup(lights_off ? "KEY LIGHTS OFF" : "KEY LIGHTS ON", 0, 0);
+                return;
+            }
+            if (a->layer == CLEAN_ACTION) { toggle_clean(); return; }
             id = a->button;
             home = a->layer == WITH_HOME;
             shift = a->layer == WITH_GLO;
@@ -1022,11 +1024,7 @@ void oxide_ui(uint32_t ev, int32_t arg)
             popup(MASTER.hold_room ? "ROOM HELD" : "ROOM LIVE", 0, 0);
             return;
         }
-        if (shift && id == BTN_PLAY) {
-            focus ^= 1u;
-            popup(focus ? "TAPE B" : "TAPE A", 0, 0);
-            return;
-        }
+        if (shift && id == BTN_PLAY) { switch_tape(now); return; }
         if (journey && (id == BTN_ARP || id == BTN_SEQ)) {
             uint32_t cancel = id == BTN_SEQ && (OX.seq_queued || OTHER.seq_queued);
             stop_journey();
@@ -1313,7 +1311,7 @@ void oxide_draw(uint32_t full)
         line(2, 222, "ARP: STOP ALL", red);
     } else if (help == GLO_VIEW) {
         line(7, 59, "HOLD GLO   /   SHORTCUTS", ice);
-        line(8, 77, focus ? "PLAY: SWITCH TO TAPE A" : "PLAY: SWITCH TO TAPE B", amber);
+        line(8, 77, focus ? "TAP GLO: SWITCH TO TAPE A" : "TAP GLO: SWITCH TO TAPE B", amber);
         line(9, 95, studio ? "EDIT: LEAVE STUDIO" : "EDIT: OPEN STUDIO", amber);
         line(10, 113, MASTER.hold_room ? "LFO: RELEASE REVERB" : "LFO: HOLD REVERB", soft);
         line(11, 131, "PRESETS: INPUT   SELECT: ECHO", soft);
@@ -1436,14 +1434,14 @@ static void draw_leds(uint32_t queued, uint32_t hot)
     uint32_t leds;
     uint32_t automatic = OX.autoplay || (journey && profile == ENDLESS);
     if (journey && profile == ENDLESS) queued |= OTHER.seq_queued;
-    leds = (hot ? 1u : ox_recording(&OX) ? 2u : 0u) | (OX.motor ? 4u : 0u) | (pedal_down ? 8u : 0u) | (automatic ? 16u : 0u) | (OX.freeze ? 32u : 0u) | (OX.reverse ? 64u : 0u) | (OX.lock ? 128u : 0u) | (OX.chord ? 256u : 0u) | (lights_off << 9) | (queued << 10);
+    leds = (hot ? 1u : ox_recording(&OX) ? 2u : 0u) | (OX.motor ? 4u : 0u) | (pedal_down ? 8u : 0u) | (automatic ? 16u : 0u) | (OX.freeze ? 32u : 0u) | (OX.reverse ? 64u : 0u) | (OX.lock ? 128u : 0u) | (OX.chord ? 256u : 0u) | (focus << 9) | (queued << 10);
     if (leds != led_cache) {
         led_cache = leds;
         H->led(BTN_REC, hot ? 1u : ox_recording(&OX) ? 2u : 0u);
         H->led(BTN_SEQ, queued);
         H->led(BTN_PLAY, OX.motor ? 1u : 0u);
         H->led(BTN_SEL, OX.chord ? 1u : 0u);
-        H->led(BTN_GLO, lights_off ? 0u : 2u);
+        H->led(BTN_GLO, focus ? 1u : 2u);       /* bright while you are on B */
         H->led(BTN_EDIT, OX.lock ? 1u : 0u);
         H->led(BTN_FX, OX.reverse ? 1u : 0u);
         H->led(BTN_ENV, pedal_down ? 1u : 0u);

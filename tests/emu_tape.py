@@ -4,6 +4,7 @@ import argparse
 import os
 import struct
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -110,7 +111,7 @@ def main():
     memory = (folder / "memory.bin").read_bytes()
     if b"B VOL " not in memory:
         raise SystemExit("Targeted upload did not select tape B")
-    if len(audio) < 88200 or b"CLIP PASS" not in memory:
+    if len(audio) < 88200 or not re.search(rb"CLIP \d+ ", memory):
         raise SystemExit("Missing USB audio or clip playback after HOME")
     for x in (audio[-44100:], audio[-88200:-44100]):
         peak = np.argmax(abs(np.fft.rfft(x * np.hanning(len(x)))))

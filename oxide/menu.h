@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* HOME opens a list of tasks. SELECT moves within a page; only OCT+
  * executes an item. Destructive edits have their own confirmation. */
-enum { DIRECT, WITH_GLO, WITH_HOME, CLEAR_ACTION, ERASE_ACTION };
+enum { DIRECT, WITH_GLO, WITH_HOME, CLEAR_ACTION, ERASE_ACTION, CLEAN_ACTION, LIGHTS_ACTION };
 enum { HOLD_MS = 350 };
 enum { CLOSED, TASKS, ITEMS };
 static uint32_t menu_open, menu_task, menu_row, menu_confirm, home_tap, home_since, glo_since;
 static const char *panel_hint;
 static uint32_t hint_until;
+static void popup(const char *s, uint32_t v, int has_v);
 
 typedef struct {
     uint8_t layer, button;
@@ -14,7 +15,8 @@ typedef struct {
 } action_t;
 
 static const action_t tape_actions[] = {
-    {WITH_GLO, BTN_PLAY, "Switch to tape B", "A keeps playing"},
+    {WITH_GLO, BTN_PLAY, "Switch to tape B", "Or just tap GLO"},
+    {CLEAN_ACTION, 0, "Clean sound", "No hiss, no wear"},
     {DIRECT, BTN_LFO, "Freeze tape", "Pause wear and REC"},
     {DIRECT, BTN_FX, "Play backwards", "Reverse this loop"},
     {DIRECT, BTN_PLAY, "Pause tape", "Keys still play"},
@@ -32,7 +34,8 @@ static const action_t key_actions[] = {
     {DIRECT, BTN_ENV, "Hold notes", "ENV: sustain keys"},
     {DIRECT, BTN_EDIT, "Lock phrase", "Repeat Auto phrase"},
     {DIRECT, BTN_ARP, "Turn on Auto", "Write the next loop"},
-    {WITH_GLO, BTN_ARP, "Start Journey", "Replaces BOTH tapes"}
+    {WITH_GLO, BTN_ARP, "Start Journey", "Replaces BOTH tapes"},
+    {LIGHTS_ACTION, 0, "Key lights off", "Hide playing notes"}
 };
 static const action_t mix_actions[] = {
     {WITH_HOME, BTN_PLAY, "Mute tape", "Keep tape turning"},
@@ -60,6 +63,8 @@ static const struct {
     {"Copy / combine", "Mirror or mix A+B", copy_actions, COUNT(copy_actions)}
 };
 
+static uint32_t all_clean(void) { return decks[0].stock == OX_CLEAN && decks[1].stock == OX_CLEAN; }
+
 /* State-dependent labels describe what pressing OCT+ will do next. */
 static action_t action_at(uint32_t row)
 {
@@ -68,7 +73,7 @@ static action_t action_at(uint32_t row)
     action_t a = tasks[menu_task].items[row];
     if (a.layer == WITH_GLO) {
         switch (a.button) {
-        case BTN_PLAY: if (focus) { a.title = "Switch to tape A"; a.detail = "B keeps playing"; } break;
+        case BTN_PLAY: if (focus) a.title = "Switch to tape A"; break;
         case BTN_LFO: if (MASTER.hold_room) { a.title = "Release reverb"; a.detail = "Let the room fade"; } break;
         case BTN_ARP:
             if (journey) { a.title = "Stop Journey"; a.detail = "Keep both loops"; }
@@ -96,7 +101,35 @@ static action_t action_at(uint32_t row)
         case BTN_EDIT: if (OX.lock) { a.title = "Unlock phrase"; a.detail = "Vary Auto phrase"; } break;
         }
     }
+    if (a.layer == CLEAN_ACTION && all_clean()) { a.title = "Worn tape sound"; a.detail = "Hiss and wear back"; }
+    if (a.layer == LIGHTS_ACTION && lights_off) { a.title = "Key lights on"; a.detail = "Show playing notes"; }
     return a;
+}
+
+/* CLEAN is a tape stock, so STUDIO and GLO + K1 can still set it per deck. The
+ * menu sets both: an empty second tape must not leave its hiss behind. */
+static void toggle_clean(void)
+{
+    static uint8_t worn[2];                     /* the stock to go back to; CLASSIC after a restart */
+    uint32_t restore = all_clean();
+    for (uint32_t d = 0; d < 2; d++) {
+        if (restore) decks[d].stock = worn[d];
+        else if (decks[d].stock != OX_CLEAN) {
+            worn[d] = (uint8_t)decks[d].stock;
+            decks[d].stock = OX_CLEAN;
+        }
+    }
+    popup(restore ? "WORN TAPE" : "CLEAN SOUND", 0, 0);
+}
+
+/* An armed mix or copy names its destination, so changing tapes cancels it. */
+static void switch_tape(uint32_t now)
+{
+    focus ^= 1u;
+    arm_until = 0;
+    popup(focus ? "TAPE B" : "TAPE A", 0, 0);
+    panel_hint = focus ? "Keys and knobs now on B" : "Keys and knobs now on A";
+    hint_until = now + 2400u;
 }
 
 static const char *button_hint(uint32_t id)

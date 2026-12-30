@@ -7,6 +7,9 @@
 
 **[New in v1.4: HOME menu, larger text and backlit buttons](#home-menu)**
 
+**Next, in v1.5:** tap **GLO** to switch between tapes A and B, choose [Clean sound](#clean-sound) for loops
+without hiss or wear, and play chords on both tapes without dropouts. [Build it](#build) to try it now.
+
 [emu]: https://joakimeriksson.github.io/fm1-emu/?package=https%3A%2F%2Ftoonvank.github.io%2Ffm1-oxide%2Foxide.fwsc&name=OXIDE%20v1.4#play
 [installer]: https://toonvank.github.io/fm1-oxide/install/
 
@@ -59,7 +62,7 @@ the selected tape. **HOME → Tape → Stop all** stops everything. **SAVE** rem
 Press **SCL** once and play a single key. The other notes of the triad light up alongside it.
 AUTO pulses the keys as it plays. Each playback head lights the notes again as it reaches their
 recorded attacks, even in reverse. Quiet gaps stay dark. Pitches outside F3–G5 appear in a
-nearby octave. Tap **GLO** to turn off the extra lights. Keys you press still light up.
+nearby octave. **HOME → Keys & Auto → Key lights off** hides them. Keys you press still light up.
 
 For a long wash behind a clear piano, try **ROOM** around 40. Open **HOME → Studio knobs**,
 turn **SELECT** to **Loop & FX** and set **K4 Tail** to 22 seconds. Turn it back down to zero
@@ -74,6 +77,7 @@ change pitch again when you return to playing.
 [![OXIDE screens: HOME pages, recording and erasing, and confirmation before clearing tape A](docs/media/oxide-home.png)][emu]
 
 - **Tape → Switch to tape B.** Play a few notes while the piano on A keeps looping.
+  Tapping **GLO** does the same. **Clean sound** removes [hiss and wear](#clean-sound) from both tapes.
   **Freeze tape** pauses wear and recording. **Stop all** silences both tapes.
 - **Record / erase → Clear tape.** Check the tape letter, then press **OCT+** again
   within four seconds to start blank. **OCT−** or **HOME** cancels. To rub out just
@@ -86,7 +90,7 @@ change pitch again when you return to playing.
 - **Copy / combine.** Mirror a recording or merge both tapes with or without effects.
 
 All **14 panel buttons** glow in the dark. Active controls light up more brightly.
-Tap **GLO** to toggle the extra note lights independently. **ENV** always controls
+**GLO** is bright while you are on tape B. **ENV** always controls
 sustain, even with HOME held. **EDIT** locks the phrase. Hold **HOME** or **GLO**
 to see optional shortcuts.
 
@@ -94,16 +98,17 @@ to see optional shortcuts.
 
 ### Play the demo
 
-1. Start with the default **7-second piano** on A. Hold **GLO** and tap **PLAY** to select B.
+1. Start with the default **7-second piano** on A. Tap **GLO** to select B.
 2. B starts as an empty **5-second choir** tape in A's opening key and scale. Tap **ARP** for
    AUTO, then **SEQ** to start a phrase at the next wrap. At normal speed the loops meet every 35 seconds.
-3. Switch back to A with **GLO + PLAY**. Tap **LFO** to freeze its wear, then **FX** to reverse it.
+3. Tap **GLO** to go back to A. Tap **LFO** to freeze its wear, then **FX** to reverse it.
    Tap **PLAY** to stop just the piano. Tap again to bring it back, then **LFO** to thaw it.
 4. To keep the two takes separately, [save each over USB](#keep-a-tape) first. To make the mix
    heard at the end of the video, hold **HOME** and tap **REC twice**. The [wet bounce](#bounce-and-add-another-layer)
    takes one lap of A and clears B for another instrument.
 
-**GLO + PLAY** changes which deck you control, leaving the other playing. The top line names
+**Tapping GLO** changes which deck you control, leaving the other playing. Holding GLO and
+tapping PLAY still works. The top line names
 the selected deck. When the other deck has audio, the strip shows A above B, with the selected
 waveform brighter. Each has its own sound, phrase, transport, recording, freeze, reverse,
 length, stock, wear, lifetime and echo. **DIRT**, **ROOM**, **TAIL**, pedal and key lights
@@ -477,7 +482,7 @@ Changes affect the current tape; holes already made stay there. **SAVE** remembe
 
 | Knob | Choices |
 |---|---|
-| **LIFE** · stock | **CLASSIC** original OXIDE · **FERRIC** dark and hissy · **CHROME** brighter, quieter · **METAL** stable and slow to shed · **CRINKLE** bent pitch, heavy crackle |
+| **LIFE** · stock | **CLASSIC** original OXIDE · **FERRIC** dark and hissy · **CHROME** brighter, quieter · **METAL** stable and slow to shed · **CRINKLE** bent pitch, heavy crackle · **CLEAN** no hiss, no wear |
 | **WEAR** · pattern | **SCATTER** random dropouts · **MIST** fades and loses highs without clicks · **BLOOM** eight widening weak spots · **SPLICE** unravels from the join · **SHRED** rhythmic cuts |
 | **DIRT** · timing | **NATURAL** accelerates · **STEADY** constant rate · **EARLY** heaviest loss first · **LATE** holds on, then collapses |
 
@@ -486,6 +491,16 @@ To compare patterns on a saved take, run:
 
     ./tests/build_host.sh
     python3 tests/visualize.py clip=out/song.oxt life=2 --compare pattern=scatter,mist,bloom,splice,shred -o out/patterns.png
+
+### Clean sound
+
+**HOME → Tape → Clean sound** gives both tapes the **CLEAN** stock. The loop repeats exactly as you
+played it, with no hiss, crackle, dropouts or drift, and you can keep adding layers. Choose
+**Worn tape sound** to go back. **SAVE** remembers it.
+
+To keep one tape clean while the other falls apart, tap **GLO** to select it, hold **GLO** and turn **LIFE**
+to **CLEAN**. DIRT, ROOM, WOW, FLUTTER and the tape personalities still work, so turn **DIRT** to zero for
+the plainest sound. LIFE still decides when AUTO writes a new tape. A tape with nothing on it is always silent.
 
 ## Controls
 
@@ -502,7 +517,6 @@ To compare patterns on a saved take, run:
 | GLO + ALGORITHM | Choose the tonic from C through B, or AUTO to follow the tape |
 | PRESETS | Choose one of the [fourteen sounds](#sounds) for live keys and the next AUTO tape |
 | GLO + PRESETS | Input level of the selected instrument, 0–100 |
-| GLO + PLAY | Switch between A and B |
 | GLO + EDIT | Open or close [Studio](#studio). SELECT changes pages; KNOB1–4 edit the four values |
 | GLO + LFO | Hold or release the shared reverb tail |
 | GLO + REC twice | Dry bounce onto the selected tape, freeing the other |
@@ -516,7 +530,8 @@ To compare patterns on a saved take, run:
 | HOME + SELECT | Selected tape playback level, 0–100. The live instrument stays audible |
 | HOME + PRESETS | Selected tape pan, left to right |
 | SCL | Cycle through single notes, triads, sevenths and open triads |
-| GLO | Toggle the generated note and tape lights |
+| GLO (tap) | Switch between tapes A and B. GLO + PLAY also works |
+| GLO (hold) | Show the shortcuts and tape settings |
 | REC | Toggle recording of live notes. The lamp brightens when you play |
 | PLAY | Stop or restart the tape. Live keys still work |
 | SEQ | Queue a new tape at the next wrap. Press again while SEQ is lit to cancel |
@@ -645,6 +660,16 @@ builds the physical model if the file is absent. To choose another piano or outp
 
 `ORGAN=none` omits the pipe organ. PRESETS skips missing banks.
 
+### SMK-37 (experimental)
+
+Andrew Rasta's port, built on M. Geisler's SMK-37 drivers, runs OXIDE on M-VAVE's 37-key SMK-37 Pro, SMK-37 Elite and MKE-P37, with key velocity and
+MIDI OUT. Build the package for your exact model:
+
+    BOARD=smk37-pro PIANO=out/piano_iowa_hq.bin ./build_chip.sh
+
+`BOARD` is `smk37-pro`, `smk37-elite` or `mke-p37`; the package is `out/oxide-BOARD.fwsc`. This version has only
+been run in the emulator. The installer refuses a package made for the other board.
+
 ## Install
 
 **[Install OXIDE in the browser][installer]** using FM-1 Dock in desktop Chrome or Edge.
@@ -674,6 +699,8 @@ across the scales. Set `PIANO=out/piano_soft.bin` to test another bank.
 With Pillow installed and `fm1-live` built in `vendor/fm1-emu/target/release`, run
 `python3 tests/emu_smoke.py out/oxide.fwsc` for a strict boot and playback check.
 Use `--piano-only` on the smoke test for builds made with `ORGAN=none`.
+`python3 tests/emu_stress.py out/oxide.fwsc` plays fast and sustained chords on both tapes with every effect
+up, and fails if a single audio block is late.
 `python3 tests/emu_tape.py out/oxide.fwsc` checks the package, normal and rescue handshakes, clip transfer and readback with retries
 over emulated USB MIDI and the pitch of two loops captured over USB audio. The panel image and captures
 go into `out/emu/` under the firmware name.

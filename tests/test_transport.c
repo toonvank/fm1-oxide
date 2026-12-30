@@ -76,6 +76,7 @@ static void play(uint32_t frames)
     }
 }
 
+static void choose(const char *task, const char *label);
 static void press(uint32_t id) { oxide_ui(OX_BTN_DOWN | id, 0); }
 
 static void combo(uint32_t id)
@@ -279,11 +280,12 @@ static void deterioration(void)
                 OX.wear = 100;
                 OX.age = 60 * OX_FS;
                 play(1024);
-                assert(OX.wear_a > 0 && OX.wear_a < 1 && OX.wear_g > 0 && OX.wear_g < 1);
+                if (s == OX_CLEAN) assert(OX.wear_a == 1.0f && OX.wear_g == 1.0f && !OX.drop_chance && !OX.click_chance);
+                else assert(OX.wear_a > 0 && OX.wear_a < 1 && OX.wear_g > 0 && OX.wear_g < 1);
             }
         }
     }
-    puts("PASS  bounded playback across all 100 stock/pattern/curve combinations");
+    puts("PASS  bounded playback across all 120 stock/pattern/curve combinations");
 }
 
 static void transport(void)
@@ -582,15 +584,14 @@ static void lights(void)
     panel_keys = 0;
     draw_keys();        /* physical key state is refreshed on every scan */
     assert(panel_keys == triad);
-    press(BTN_GLO);
-    oxide_ui(OX_BTN_UP | BTN_GLO, 0);
+    choose("Keys & Auto", "Key lights off");
     panel_keys = 0;
     draw_keys();
     assert(!panel_keys);
     oxide_note(60, 0);
     play(256);
     assert(!OX.key_lights);
-    puts("PASS  held chord pitches light every scan and GLO silences the overlay");
+    puts("PASS  held chord pitches light every scan and the menu silences the overlay");
 
     assert(OX.strikes[0] == triad);
     play(4 * OX_FS / 3);  /* right head meets the recorded attack at 1.81 s */
@@ -646,15 +647,14 @@ static void settings_and_banks(void)
     oxide_ui(OX_TURN | ENC_SELECT, -20);
     assert(!strcmp(pop, "ECHO OFF") && !OX.echo);
     oxide_ui(OX_BTN_UP | BTN_GLO, 0);
-    assert(!lights_off && OX.space == 58 && OX.tail == 17);
-    press(BTN_GLO);
-    oxide_ui(OX_BTN_UP | BTN_GLO, 0);
+    assert(!lights_off && !focus && OX.space == 58 && OX.tail == 17);
+    choose("Keys & Auto", "Key lights off");
     press(BTN_SAVE);
     memset(&OX, 0, sizeof OX);
     oxide_init(&host);
     assert(OX.chord == 1 && OX.tonic == 7u);
     assert(!OX.echo && OX.rec_on && lights_off && OX.tail == 17 && sizeof saved.a == 40u);
-    puts("PASS  GLO turns leave lights alone and SAVE restores lights, chord, key and tail");
+    puts("PASS  GLO turns leave the tape alone and SAVE restores lights, chord, key and tail");
     assert(OX.loop10 == 35 && OX.voice == OX_SND_TINES && !OX.autoplay);
     puts("PASS  fractional loop display, saved length and missing-bank fallback");
 
@@ -1325,6 +1325,176 @@ static void sessions(void)
     puts("PASS  session restores both tapes byte-for-byte, transport, speed, wear, personality, pan and shared inputs");
 }
 
+/* The loudest sample of the next frames, and optionally the biggest step between two. */
+static int32_t loudest(uint32_t frames, int32_t *step)
+{
+    int32_t peak = 0, last = 0, jump = 0;
+    for (uint32_t at = 0; at < frames; at += 256u) {
+        memset(block, 0, sizeof block);
+        oxide_render(block, 256);
+        for (uint32_t i = 0; i < 256u; i++) {
+            int32_t x = block[2u * i], d = x - last;
+            if (x < 0 ? -x > peak : x > peak) peak = x < 0 ? -x : x;
+            if ((at || i) && (d < 0 ? -d > jump : d > jump)) jump = d < 0 ? -d : d;
+            last = x;
+        }
+    }
+    if (step) *step = jump;
+    return peak;
+}
+
+static void clean_sound(void)
+{
+    reset();
+    OX.space = 0;
+    OX.grit = 30;
+    OX.state = OTHER.state = OX_PLAY;
+    play(OX_FS);
+    assert(!loudest(OX_FS, 0));                 /* two blank tapes: nothing, not even with DIRT up */
+    OX.recorded = OTHER.recorded = 1;           /* recorded silence is where the hiss lives */
+    play(OX_FS / 4);
+    int32_t hiss = loudest(OX_FS, 0);
+    assert(hiss > 10);
+    choose("Tape", "Clean sound");
+    assert(!strcmp(pop, "CLEAN SOUND") && OX.stock == OX_CLEAN && OTHER.stock == OX_CLEAN);
+    play(OX_FS);
+    assert(!loudest(OX_FS, 0));
+    printf("PASS  CLEAN silences both tapes (was %d of 32767); blank tapes never hiss\n", (int)hiss);
+
+    for (uint32_t i = 0; i < OX.N; i++)
+        snapshot[i] = OX.tape[i] = ox_pack(0.31f * ox_sin((float)(i % 40) / 40.0f));
+    OX.wear = 100;
+    OX.life = 1;
+    OX.age = 59u * OX_FS;
+    ox_record(&OX, 1);
+    play(OX.N * OX.dec * 3u);
+    for (uint32_t i = 0; i < OX.N; i++) assert(OX.tape[i] == snapshot[i]);
+    OX.voice = OX_SND_HARP;                     /* the host's piano sample is silent */
+    oxide_note(60, 120);
+    play(OX_FS / 4);
+    oxide_note(60, 0);
+    uint32_t changed = 0;
+    play(OX.N * OX.dec);
+    for (uint32_t i = 0; i < OX.N; i++) changed += OX.tape[i] != snapshot[i];
+    assert(changed && changed < OX.N);          /* overdubs land; the rest of the loop is untouched */
+    puts("PASS  a CLEAN loop survives three worn-out laps byte for byte and still takes overdubs");
+
+    press(BTN_SAVE);
+    reset();
+    oxide_init(&host);
+    assert(OX.stock == OX_CLEAN && OTHER.stock == OX_CLEAN);
+    choose("Tape", "Worn tape sound");
+    assert(OX.stock == OX_CLASSIC && OTHER.stock == OX_CLASSIC);
+    OX.stock = OX_FERRIC;
+    choose("Tape", "Clean sound");
+    choose("Tape", "Worn tape sound");
+    assert(OX.stock == OX_FERRIC && OTHER.stock == OX_CLASSIC);
+    puts("PASS  SAVE keeps CLEAN; turning it off brings each tape's own stock back");
+}
+
+static void quick_switch(void)
+{
+    reset();
+    OX.state = OTHER.state = OX_PLAY;
+    tap(BTN_GLO);
+    assert(focus == 1 && !strcmp(pop, "TAPE B") && !lights_off && !glo && OX.motor && OTHER.motor);
+    tap(BTN_GLO);
+    assert(focus == 0 && !strcmp(pop, "TAPE A"));
+    combo(BTN_PLAY);                            /* the old shortcut, and only one switch for it */
+    assert(focus == 1);
+    combo(BTN_PLAY);
+    press(BTN_GLO);
+    oxide_ui(OX_TURN | ENC_KNOB1, 1);
+    oxide_ui(OX_BTN_UP | BTN_GLO, 0);
+    assert(focus == 0 && OX.stock == OX_FERRIC);
+    oxide_note(60, 110);
+    play(256);
+    tap(BTN_GLO);
+    oxide_note(60, 0);
+    play(OX_FS * 2u);
+    for (uint32_t i = 0; i < OX_NPV; i++) assert(!decks[0].pv[i].stage && !decks[1].pv[i].stage);
+    tap(BTN_GLO);
+    OX.recorded = OTHER.recorded = 1;
+    combo(BTN_REC);
+    assert(arm_until && armed == DRY);
+    tap(BTN_GLO);
+    assert(focus == 1 && !arm_until);
+    combo(BTN_REC);
+    assert(arm_until && !bounce);               /* asks again, naming the new destination */
+    puts("PASS  tapping GLO switches tapes, never strands a held key and cancels an armed mix");
+}
+
+static uint32_t sounding(void)
+{
+    uint32_t n = 0;
+    for (uint32_t d = 0; d < 2; d++)
+        for (uint32_t i = 0; i < OX_NPV; i++) n += decks[d].pv[i].stage != 0;
+    return n;
+}
+
+static void voice_budget(void)
+{
+    reset();
+    OX.space = OTHER.space = 0;
+    OX.voice = OTHER.voice = OX_SND_STRINGS;
+    OX.chord = OTHER.chord = 2;                 /* sevenths: four voices a key */
+    ox_record(&OX, 0);
+    ox_record(&OTHER, 0);
+    press(BTN_ENV);
+    for (uint32_t k = 0; k < 4; k++) {
+        oxide_note(53 + 3 * k, 100);
+        play(2048);
+        oxide_note(53 + 3 * k, 0);
+        play(2048);
+        assert(sounding() <= OX_POLYPHONY);
+    }
+    tap(BTN_GLO);
+    oxide_note(60, 100);
+    play(256);
+    uint32_t fresh = 0;
+    for (uint32_t i = 0; i < OX_NPV; i++) fresh += OX.pv[i].stage == 1 && OX.pv[i].held;
+    assert(fresh == 4 && sounding() == OX_POLYPHONY); /* the whole new chord speaks; A gives up its oldest tails */
+    for (uint32_t k = 1; k < 5; k++) {
+        oxide_note(60 + 2 * k, 100);
+        play(512);
+        assert(sounding() <= OX_POLYPHONY);
+    }
+    puts("PASS  both tapes share one voice budget and a new chord never steals from itself");
+
+    /* Taking a sounding voice must not click. One loud low note among silent
+     * ones, taken at eight points of its cycle; compare with its own slope. */
+    int32_t natural = 0, stolen = 0;
+    for (uint32_t phase = 0; phase < 8; phase++) {
+        int32_t step;
+        reset();
+        OX.space = OX.grit = 0;
+        OX.voice = OX_SND_CHOIR;
+        ox_record(&OX, 0);
+        for (uint32_t k = 0; k < OX_NPV; k++) {
+            oxide_note(36 + k, 100);
+            play(16);
+            if (k) OX.pv[k].gain = 0.002f;      /* at zero the slot would be freed */
+        }
+        play(OX_FS + 85u * phase);
+        loudest(2048, &step);
+        if (step > natural) natural = step;
+        int32_t before = block[2u * 255u];
+        ox_inputs[OX_SND_CHOIR].attack = 100;   /* the thief itself fades in unheard */
+        oxide_note(76, 1);
+        memset(block, 0, sizeof block);
+        oxide_render(block, 256);
+        for (uint32_t i = 0; i < 256u; before = block[2u * i++]) {
+            step = block[2u * i] - before;
+            if (step < 0) step = -step;
+            if (step > stolen) stolen = step;
+        }
+        assert(OX.pv[0].key == 76);
+    }
+    printf("      largest step: stolen %d, the note itself %d\n", (int)stolen, (int)natural);
+    assert(stolen < 3 * natural);
+    puts("PASS  a stolen voice fades instead of clicking");
+}
+
 static void navigation(void)
 {
     reset();
@@ -1353,7 +1523,7 @@ static void navigation(void)
     press(BTN_GLO);
     test_ms += 600;
     oxide_ui(OX_BTN_UP | BTN_GLO, 0);
-    assert(!lights_off && !menu_open);
+    assert(!lights_off && !focus && !menu_open);     /* holding GLO to read the list switches nothing */
     home_combo(BTN_PLAY);
     assert(OX.mute && !menu_open);
     choose("Mix & effects", "Unmute tape");
@@ -1435,6 +1605,9 @@ int main(void)
     instruments();
     harmony();
     lights();
+    clean_sound();
+    quick_switch();
+    voice_budget();
     settings_and_banks();
     dual_tape();
     studio_controls();

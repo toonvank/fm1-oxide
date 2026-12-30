@@ -72,7 +72,7 @@ static void opening(uint32_t now)
         o->life = clampi(interval + 1, 2, 60);
         o->wear = s->wear;
         o->pattern = s->pattern;
-        o->stock = s->stock;
+        if (o->stock != OX_CLEAN) o->stock = s->stock;   /* a player who chose CLEAN keeps it */
         o->ghost = d ? 0 : s->ghost;
         o->bleed = o->print = o->duck = 0;
         o->wow = 14; o->flutter = 8;
@@ -131,7 +131,7 @@ static void endless_layer(void)
     o->tonic = home ? 0 : 1u + MASTER.root % 12u;
     o->scale = home ? 0 : stage == 1u || stage == 7u ? (int32_t)MASTER.mode : s->scale;
     o->life = 2 + interval / 2;
-    o->stock = s->stock;
+    if (o->stock != OX_CLEAN) o->stock = s->stock;
     o->pattern = s->pattern;
     o->wear = s->wear;
     o->ghost = stage == 2u || stage == 5u ? s->ghost / 2 : 0;

@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 11025
 MAX = 8 * RATE
-STOCKS = ("classic", "ferric", "chrome", "metal", "crinkle")
+STOCKS = ("classic", "ferric", "chrome", "metal", "crinkle", "clean")
 PATTERNS = ("scatter", "mist", "bloom", "splice", "shred")
 CURVES = ("natural", "steady", "early", "late")
 

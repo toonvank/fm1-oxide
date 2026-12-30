@@ -22,9 +22,18 @@
  *   ota_commit(parm)           write RAM record + reset (never returns on hardware)
  */
 #include "fm1_cc.h"
+#if BOARD_SMK37
+#define OTA_AREA 0x000BB000u                     /* SMK-37: last 5 sectors of stock VM, below BTIF 0xC0000 */
+#define OTA_AREA_LEN 0x5000u
+#define OTA_RES (OTA_AREA + OTA_AREA_LEN - 0x100u)  /* 0xBFF00 */
+#define OTA_PARM_ID "ota-" SMK_MODEL "_016"
+_Static_assert(OTA_AREA + OTA_AREA_LEN <= 0xC0000u && OTA_AREA >= 0x9D000u, "SMK: OTA area outside VM");
+#else
 #define OTA_AREA 0x000E0000u                     /* staged loader, 5 x 4 KiB */
 #define OTA_AREA_LEN 0x5000u
 #define OTA_RES (OTA_AREA + OTA_AREA_LEN - 0x100u)  /* 0xE4F00 = 4K boundary - 256: SPL scan */
+#define OTA_PARM_ID "ota-FM-1_015"
+#endif
 #define OTA_LDR_HCRC 0xEBAAu                     /* official update loader (usb_hid_ota.bin) */
 #define OTA_LDR_DCRC 0x5881u
 #define OTA_LDR_LEN 0x4DE1u
@@ -266,6 +275,7 @@ static int ota_area_end(int (*rd)(uint32_t, uint8_t *, uint32_t), uint32_t key, 
     return 0;
 }
 
+#endif
 static uint32_t ota_crc32(uint32_t c, const uint8_t *p, uint32_t n)
 {
     uint32_t k;
@@ -278,6 +288,7 @@ static uint32_t ota_crc32(uint32_t c, const uint8_t *p, uint32_t n)
     return ~c;
 }
 
+#ifdef OTA_KEEP_ADDONS
 /* the add-ons the deployed table in force (the valid copy with the higher sequence number) lists
  * in flash [0x4000, end): the image's room that a package of that end would write over */
 static uint32_t ota_addons_below(uint32_t end)
@@ -386,6 +397,13 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
         return rc;
     if (!fl_off || !ota_off)
         return -3;
+    /* Both boards use AC791N. Refuse the other board's app layout before
+     * staging even if the host omitted its own model check. */
+#if BOARD_SMK37
+    if (fl_len != 0x9D000u) return -3;
+#else
+    if (fl_len == 0x9D000u) return -3;
+#endif
     /* 2. which loader: the official one (known CRCs; it rewrites the whole flash.bin
      *    including the head) or Felucca's own (app area only, checks the chip key) */
     if (ota_read(ota_off, b, 512))
@@ -483,8 +501,8 @@ static int ota_session(void)
     ota_wr16(parm + 2, 0x5A0Du);
     ota_wr16(parm + 4, 0x5A01u);
     ota_wr16(parm + 6, 0x5441u);
-    for (i = 0; i < 12u; i++)
-        parm[8 + i] = (uint8_t)"ota-FM-1_015"[i];    /* the loader's own USB identity */
+    for (i = 0; i < sizeof(OTA_PARM_ID) - 1u; i++)
+        parm[8 + i] = (uint8_t)OTA_PARM_ID[i];       /* the loader's own USB identity */
     ota_wr32(parm + 72, OTA_AREA);
     ota_wr16(parm, ota_crc16(parm + 2, 78, 0));
 #if FELUCCA_OTA_DRYRUN

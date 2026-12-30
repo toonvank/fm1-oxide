@@ -31,9 +31,17 @@
  *   ldr_progress(done, total)
  * plus the ota.c hooks (frames, time, idle). */
 #define LDR_APP_LO 0x4000u
+#if BOARD_SMK37
+#define LDR_APP_HI FL_PLAIN_LO
+#define LDR_REC_LO FL_OTA_LO
+#define LDR_REC_HI FL_OTA_HI
+_Static_assert(LDR_APP_HI == 0x9D000u && LDR_REC_LO >= LDR_APP_HI && LDR_REC_HI <= 0xC0000u,
+               "SMK loader must preserve calibration");
+#else
 #define LDR_APP_HI 0x93000u
 #define LDR_REC_LO 0x93000u                     /* update records live above the app ... */
 #define LDR_REC_HI 0xFC000u                     /* ... and below Felucca's globals */
+#endif
 
 static int ldr_fread(uint32_t off, void *p, uint32_t n);
 static int ldr_erase(uint32_t off);
@@ -126,6 +134,9 @@ static int ldr_pass(void)
         ldr_records_drop();                              /* be updated again: keep the firmware there is */
         return LDR_EFLASH;
     }
+#if BOARD_SMK37
+    end = LDR_APP_HI;                             /* fixed SMK-37 app slot */
+#else
     /* the package's end: nothing above it is written; an add-on below it: refused, nothing written */
     ota_pkg_fl = fl_off;
     if (ota_area_end(ota_pkg_rd, key, &end) || end > LDR_APP_HI || end < LDR_APP_LO + 0x1000u)
@@ -134,6 +145,7 @@ static int ldr_pass(void)
         ota_read(OTA_REFUSED_AT, sec, 8);                /* (tells the host; its answer does not matter) */
         return OTA_EADDONS;
     }
+#endif
     /* the head of flash.bin is never written, but it is part of the package's CRC */
     for (s = 0; s < LDR_APP_LO; s += 512u) {
         if (ota_read(fl_off + s, sec, 512))

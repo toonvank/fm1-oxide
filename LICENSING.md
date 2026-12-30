@@ -15,6 +15,10 @@ The source snapshot was [fm1-dock at a974eb9](https://github.com/joakimeriksson/
   protections: Joakim Eriksson. The LCD initialization table comes from M-VAVE's `fm1_open`.
 - Velocity sensing and tables: [Velo](https://github.com/charlesvestal/fm1-velocity)
   by Charles Vestal, via [CS-1](https://github.com/twochannels/CS-1) by twochannels.
+- SMK-37 port: panel, velocity, LCD, MIDI OUT, flash layout and packaging in `firmware/hal/smk_*.h`,
+  `firmware/src/smk_midi_out.h` and the `BOARD_SMK37` sections. Copyright (C) 2026 M. Geisler
+  (genkigenki/makkuro) and Leo Kuroshita, pad event queue by zvenson; brought to OXIDE by Andrew Rasta
+  ([andrewrasta/fm1-oxide](https://github.com/andrewrasta/fm1-oxide/tree/smk37)). GPL-3.0-only.
 - Power supply startup, core hold and debug support: Kerem Kilic (Ellic Studio,
   [Melodee](https://github.com/keremimo/melodee)), with portions by Leo Kuroshita
   and supply code via w0ts ([Optimist](https://github.com/w0ts/optimist)).

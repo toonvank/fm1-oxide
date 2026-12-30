@@ -8,3 +8,9 @@
 #pragma once
 
 #define FM1_INLINE static inline __attribute__((always_inline))
+
+/* Target board: 0 = Hügelton FM-1 (default), 1 = M-Vave SMK-37 Pro. Every
+ * pin- / flash-map difference in firmware/ is gated on this macro. */
+#ifndef BOARD_SMK37
+#define BOARD_SMK37 0
+#endif

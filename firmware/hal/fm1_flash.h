@@ -36,12 +36,25 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
 
 #define FL_XIP(off)     FM1_XIP(off)              /* fm1_xip.h */
 #include "fm1_cc.h"
+#if BOARD_SMK37
+/* SMK-37 v016: keep both the app and loader below BTIF and factory trim.
+ * The loader's record scan stays inside the VM. */
+#define FL_PLAIN_LO     0x9D000u
+#define FL_OTA_LO       0xBB000u
+#define FL_OTA_HI       0xC0000u
+#define FL_JEDEC_OK(id) ((id) == 0xEB6014u || (id) == 0x856014u || (id) == 0xB36014u)
+#ifndef FELUCCA_LOADER
+_Static_assert(SETTINGS_AT >= FL_PLAIN_LO && SETTINGS_AT + 0x1000u <= FL_OTA_LO &&
+               !(SETTINGS_AT & 0xFFFu), "SMK settings outside VM");
+#endif
+#else
 #define FL_PLAIN_LO     0x00093000u                /* the plain XIP window: from the FM-1's VM */
 /* the FM-1's flash chips: the Puya P25Q80 (0x856014), and the UC25HQ80 (0xB36014) of the units sold since autumn 2026
  * (1 MiB, the same generic SPI NOR commands, as Dinghy 0.5 accepts it): without it they saved to RAM only */
 #define FL_JEDEC_OK(id) ((id) == 0x856014u || (id) == 0xB36014u)
 #define FL_OTA_LO       0x000E0000u                /* M-UPGRADE loader staging, ota.c */
 #define FL_OTA_HI       0x000E5000u
+#endif
 /* [off, off + n) inside [lo, hi), without wrapping: off + n can overflow, and
  * the 1 MiB part ignores the high address bits, so a wrapped range lands low. */
 #define FL_IN(off, n, lo, hi) ((uint32_t)(off) >= (lo) && (uint32_t)(off) <= (hi) && \

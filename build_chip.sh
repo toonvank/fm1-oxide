@@ -9,7 +9,17 @@ set -eu
 cd "$(dirname "$0")"
 SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 export JIELI_TOOLCHAIN="${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}"
-OUT="${OUT:-out/oxide.fwsc}"
+BOARD="${BOARD:-fm1}"
+case "$BOARD" in
+    fm1) OUT="${OUT:-out/oxide.fwsc}" ;;
+    smk37-pro|smk37-elite|mke-p37)
+        OUT="${OUT:-out/oxide-$BOARD.fwsc}"
+        case "$OUT" in
+            *"$BOARD"*.fwsc) ;;
+            *) echo "Use a .fwsc output name containing $BOARD" >&2; exit 1 ;;
+        esac ;;
+    *) echo "Unknown BOARD: $BOARD" >&2; exit 1 ;;
+esac
 [ -x "$JIELI_TOOLCHAIN/pi32v2/bin/clang" ] || { echo "no JieLi toolchain: run  sh tools/get_toolchain.sh"; exit 1; }
 [ -f "$SDK/cpu/wl82/tools/uboot.boot" ] || { echo "no JieLi AC79 SDK files in $SDK (README, 'The SDK files')"; exit 1; }
 mkdir -p out/chip "$(dirname "$OUT")"
@@ -24,6 +34,6 @@ fi
 set -- "$PIANO"
 if [ "$ORGAN" != none ]; then set -- "$@" "$ORGAN"; fi
 python3 tools/join_packs.py "$@" --header out/chip/pack_layout.h -o out/chip/packs.bin
-AC79_SDK="$SDK" python3 tools/build.py "$OUT"
+AC79_SDK="$SDK" python3 tools/build.py --board "$BOARD" "$OUT"
 ls -la "$OUT"
-echo "built $OUT (piano: $PIANO, organ: $ORGAN). It replaces the firmware on the FM-1: back up first, use a unit that holds power unplugged."
+echo "built $OUT for $BOARD only (piano: $PIANO, organ: $ORGAN). Back up first and ensure stable power."

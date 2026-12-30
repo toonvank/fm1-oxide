@@ -27,6 +27,7 @@ LDR = OUT / "loader"
 APP_XIP = 0x02000120                # app.bin offset 0 in the XIP map; the SPL jumps here
 APP_SLOT = fm1pkg_make.APP_SLOT
 PRODUCT = "FM-1_69433"  # OXIDE on a phone keypad; shared by the package and USB handshake
+SMK_MODELS = {"smk37-pro": "SMK-37 Pro", "smk37-elite": "SMK-37 Elite", "mke-p37": "MKE-P37"}
 LOADER_LOAD = 0x01C0A800
 LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
 DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
@@ -287,9 +288,17 @@ def mmio_check():
 
 
 def main():
+    global PRODUCT
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--board", choices=["fm1", *SMK_MODELS], default="fm1")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    model = SMK_MODELS.get(args.board)
+    if model:
+        if args.board not in args.output.name:
+            parser.error(f"include {args.board} in the output filename")
+        PRODUCT = f"{model}_69433"
+        CFLAGS.extend(["-DBOARD_SMK37=1", f'-DSMK_MODEL="{model}"'])
     for rel, sha in SDK_SHA256.items():
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
             print(f"warning: SDK {rel} differs from AC79NN_SDK_V1.2.1")
@@ -303,7 +312,7 @@ def main():
         raise SystemExit("\n".join(errors))
     (OUT / "oxide.bin").write_bytes(image)
     (OUT / "oxide_xip.bin").write_bytes(b"\0" * 0x120 + image)
-    flash = fm1pkg_make.flash_image(image)
+    flash = fm1pkg_make.flash_image(image, smk=bool(model))
     args.output.write_bytes(fm1pkg_make.ufw(flash, ota, PRODUCT))
 
 
